@@ -14,7 +14,7 @@ Already modern before this plan started: async `@main` entrypoint using `Applica
 | 2 | Background jobs: async RSS fetch, cancellable `Task` loops | ✅ Done, observed in production Oct 26 – Nov 1 |
 | 3 | Convert the remaining `EventLoopFuture` handlers to `async`/`await` | ✅ Done in code Nov 1–2; production check pending for the last batches |
 | 4 | Optional cleanups: `RouteCollection`, Swift Testing, explicit JWTKit dependency, package layout | ✅ Done in code Nov 2–6 |
-| 5 | Move admin passwords out of URL paths (breaking API change) | ✅ Header-only in code Nov 28; password rotation pending |
+| 5 | Move admin passwords out of URL paths (breaking API change) | ✅ Done: header-only since Nov 28, passwords rotated, election routes off |
 
 ---
 
@@ -222,10 +222,15 @@ None of these change behaviour. Do them when convenient.
    - MedoHelper's own tests didn't run. They were already broken before this change: the test target's deployment target is macOS 15.0 against the app's 26.6, and `ReactionsCRUDViewModelTests` uses members the view model no longer has.
    - Still to do by hand: update your curl notes for the 20 manual routes (`-H "Authorization: Bearer $PW"`). For `replace-device-model-name`, use `?oldName=…&newName=…`.
 3. **Watch the logs.** ✅ Done Nov 14–28. A script (`scripts/count-password-path-calls.sh`, removed in step 4) counted the nginx requests that still had a password in the path, listing route patterns only, never a password. The last old-style call was the iPhone widget's `widget-summary`, at Nov 14 14:47 UTC, a minute before its update. After that, 0 for the 14 days of logs nginx keeps.
-4. **Server, breaking.** ✅ Done in code Nov 28.
+4. **Server, breaking.** ✅ Deployed Nov 28.
    - The 72 `…/:password` routes are gone. `req.adminPassword` reads only the `Authorization: Bearer` token, and the `admin(...)` helper is removed, so the routes are registered like any other.
    - `replace-device-model-name` keeps the query form (`?oldName=…&newName=…`) that has been live since step 1.
    - Tests: about 130 test calls moved to `headers: .admin` or `.bearer("wrong")`. `AdminPasswordTests` keeps an explicit list of the 73 admin routes (the 72, plus `content-file`). It checks that each is served, rejects a missing or wrong password, accepts the right one, and gets a 404 on the old URL with the password in the path. The route snapshot is down to 146 routes.
-   - **Still to do: rotate all 7 passwords.** The current ones sat in nginx logs until Nov 14, and they're still in shell history and any old curl notes. Change them in the server's `.env` and in MedoHelper's `Secrets.xcconfig` together, then restart the service and rebuild MedoHelper (app and widget, Mac and iPhone).
+   - **Passwords rotated Nov 28.** The six that MedoHelper uses were changed in the server's `.env` and in MedoHelper's `Secrets.xcconfig`. `ELECTION_PASSWORD` was removed from `.env` instead, because the election routes only matter around elections.
+5. **Election routes off.** ✅ In code Nov 28 (`7bb58c7`).
+   - All five election routes are commented out in `ElectionController`: `election/live`, plus the admin routes `election/status`, `election/settings` and `GET`/`POST election/channels`. The handlers and the polling service stay in the code for the next election. The analytics routes `election-live-analytics` and `/series` stay on, behind the analytics password.
+   - Those admin routes were the only code that read `ELECTION_PASSWORD`. It's a `required(...)` value that is read lazily, so with it missing from `.env`, the first request to one of them, even with no password, hit a `fatalError` and stopped the server. With the routes commented out, nothing reads it.
+   - **To bring them back:** set `ELECTION_PASSWORD` in `.env` and restart before uncommenting them, or the crash returns.
+   - The route snapshot is down to 141 routes and `AdminPasswordTests` to 69 admin routes.
 
 Each server step deploys alone, not together with any other change.
