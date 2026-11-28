@@ -1,0 +1,98 @@
+name: Release
+
+# Push a tag such as v2026.12.01 to build the server binary and publish it as a
+# GitHub Release. Install it on the server with scripts/deploy.sh.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    needs: tests
+    runs-on: ubuntu-latest
+    # The binary links the server's system C library (glibc), so it has to be built
+    # on the Linode's Ubuntu (22.04) or an older one.
+    container: swift:6.3-jammy
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # The Swift runtime and Foundation go inside the binary, so the server doesn't
+      # need a Swift toolchain to run it.
+      - name: Build
+        run: swift build -c release --static-swift-stdlib --product Run
+
+      - name: Package
+        run: |
+          asset="medo-delirio-api-${GITHUB_REF_NAME}-linux-x86_64.tar.gz"
+          mkdir dist
+          cp "$(swift build -c release --static-swift-stdlib --show-bin-path)/Run" dist/Run
+          tar -czf "dist/$asset" -C dist Run
+          rm dist/Run
+          (cd dist && sha256sum "$asset" > "$asset.sha256")
+          cat "dist/$asset.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  # Runs the binary on a plain Ubuntu 22.04 with no Swift installed, the way the
+  # server will run it.
+  smoke-test:
+    needs: build
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+
+      - name: Check the checksum and unpack
+        working-directory: dist
+        run: |
+          sha256sum -c ./*.sha256
+          tar -xzf ./*.tar.gz
+
+      # FeedKit uses FoundationNetworking (libcurl) and FoundationXML (libxml2),
+      # which stay dynamic. The server has both already.
+      - name: Install the system libraries the server has
+        run: apt-get update -qq && apt-get install -y -qq libcurl4 libxml2 tzdata ca-certificates
+
+      - name: Every library it needs is present
+        working-directory: dist
+        run: |
+          ldd ./Run
+          ! ldd ./Run | grep 'not found'
+
+      # The testing environment uses an in-memory database and skips push setup,
+      # so the app boots without the server's .env or keys.
+      - name: The app boots and lists its routes
+        working-directory: dist
+        run: ./Run routes --env testing | grep 'status-check'
+
+  publish:
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
