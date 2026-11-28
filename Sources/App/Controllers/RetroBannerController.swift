@@ -123,8 +123,8 @@ extension RetroBannerController: RouteCollection {
         let v4 = routes.grouped("api", "v4")
 
         v4.get("retro-banner", use: getHandlerV4)
-        v4.admin(.GET, "retro-banner", "settings", ":password", use: getSettingsHandlerV4)
-        v4.admin(.POST, "retro-banner", ":password", use: postHandlerV4)
-        v4.admin(.DELETE, "retro-banner", ":password", use: deleteHandlerV4)
+        v4.get("retro-banner", "settings", use: getSettingsHandlerV4)
+        v4.post("retro-banner", use: postHandlerV4)
+        v4.delete("retro-banner", use: deleteHandlerV4)
     }
 }

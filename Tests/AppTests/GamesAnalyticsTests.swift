@@ -165,11 +165,11 @@ struct GamesAnalyticsTests {
                 try await signal.create(on: app.db)
             }
 
-            try await app.testing().test(.GET, "api/v4/games-analytics/wrong-password") { res async throws in
+            try await app.testing().test(.GET, "api/v4/games-analytics", headers: .bearer("wrong-password")) { res async throws in
                 #expect(res.status == .forbidden)
             }
 
-            try await app.testing().test(.GET, "api/v4/games-analytics/\(TestEnvironment.testPassword)?days=7") { res async throws in
+            try await app.testing().test(.GET, "api/v4/games-analytics?days=7", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let body = try res.content.decode(GamesAnalyticsResponse.self)
                 #expect(body.days == 7)

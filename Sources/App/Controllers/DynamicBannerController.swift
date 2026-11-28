@@ -101,8 +101,8 @@ extension DynamicBannerController: RouteCollection {
         v4.get("anniversary-banner", use: getAnniversaryBannerDataHandlerV4)
         v4.get("promo-banner", use: getPromoBannerDataHandlerV4)
         v4.post("set-dynamic-banner-dont-show-version", use: postSetBannerDontShowVersionHandlerV4)
-        v4.admin(.POST, "dynamic-banner", ":password", use: postSetBannerDataHandlerV4)
-        v4.admin(.POST, "anniversary-banner", ":password", use: postSetAnniversaryBannerDataHandlerV4)
-        v4.admin(.POST, "promo-banner", ":password", use: postSetPromoBannerDataHandlerV4)
+        v4.post("dynamic-banner", use: postSetBannerDataHandlerV4)
+        v4.post("anniversary-banner", use: postSetAnniversaryBannerDataHandlerV4)
+        v4.post("promo-banner", use: postSetPromoBannerDataHandlerV4)
     }
 }

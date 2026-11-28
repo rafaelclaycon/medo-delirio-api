@@ -47,7 +47,7 @@ struct AuthorsControllerTests {
             update.isHidden = false
             update.featuredRank = 2
 
-            try await app.testing().test(.PUT, "api/v3/update-author/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v3/update-author", headers: .admin, beforeRequest: { req async throws in
                 try req.content.encode(update)
             }, afterResponse: { res async in
                 #expect(res.status == .ok)
@@ -74,7 +74,7 @@ struct AuthorsControllerTests {
             update.isHidden = false
             update.featuredRank = 0
 
-            try await app.testing().test(.PUT, "api/v3/update-author/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v3/update-author", headers: .admin, beforeRequest: { req async throws in
                 try req.content.encode(update)
             }, afterResponse: { res async in
                 #expect(res.status == .ok)
@@ -93,7 +93,7 @@ struct AuthorsControllerTests {
             {"id": "\(id.uuidString)", "name": "Fulano Editado", "photo": null, "description": null, "externalLinks": null}
             """
 
-            try await app.testing().test(.PUT, "api/v3/update-author/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v3/update-author", headers: .admin, beforeRequest: { req async throws in
                 req.headers.contentType = .json
                 req.body = ByteBuffer(string: body)
             }, afterResponse: { res async in
@@ -184,7 +184,7 @@ struct AuthorsControllerTests {
             let id = try await createAuthor(on: app)
             let body = #"{"id": "\#(id.uuidString)", "name": "Fulano Editado", "photo": null, "description": "Bio", "externalLinks": "[]"}"#
 
-            try await app.testing().test(.PUT, "api/v3/update-author/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v3/update-author", headers: .admin, beforeRequest: { req async throws in
                 req.headers.contentType = .json
                 req.body = ByteBuffer(string: body)
             }, afterResponse: { res async in
@@ -210,7 +210,7 @@ struct AuthorsControllerTests {
         try await withTestApp { app in
             let body = #"{"id": "\#(UUID().uuidString)", "name": "Ninguém"}"#
 
-            try await app.testing().test(.PUT, "api/v3/update-author/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v3/update-author", headers: .admin, beforeRequest: { req async throws in
                 req.headers.contentType = .json
                 req.body = ByteBuffer(string: body)
             }, afterResponse: { res async in
@@ -226,7 +226,7 @@ struct AuthorsControllerTests {
             let id = try await createAuthor(on: app)
             let body = #"{"id": "\#(id.uuidString)", "name": "Hacker"}"#
 
-            try await app.testing().test(.PUT, "api/v3/update-author/wrong", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v3/update-author", headers: .bearer("wrong"), beforeRequest: { req async throws in
                 req.headers.contentType = .json
                 req.body = ByteBuffer(string: body)
             }, afterResponse: { res async in
@@ -241,7 +241,7 @@ struct AuthorsControllerTests {
         try await withTestApp { app in
             let id = try await createAuthor(on: app)
 
-            try await app.testing().test(.DELETE, "api/v3/author/\(id.uuidString)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/author/\(id.uuidString)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
 
@@ -268,7 +268,7 @@ struct AuthorsControllerTests {
             let id = try await createAuthor(on: app)
             let lowercased = id.uuidString.lowercased()
 
-            try await app.testing().test(.DELETE, "api/v3/author/\(lowercased)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/author/\(lowercased)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
 
@@ -279,7 +279,7 @@ struct AuthorsControllerTests {
 
     @Test func `Delete author is not found for an unknown author`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.DELETE, "api/v3/author/\(UUID().uuidString)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/author/\(UUID().uuidString)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .notFound)
             })
         }
@@ -289,7 +289,7 @@ struct AuthorsControllerTests {
         try await withTestApp { app in
             let id = try await createAuthor(on: app)
 
-            try await app.testing().test(.DELETE, "api/v3/author/\(id.uuidString)/wrong", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/author/\(id.uuidString)", headers: .bearer("wrong"), afterResponse: { res async in
                 #expect(res.status == .forbidden)
             })
             let saved = try await Author.find(id, on: app.db)
@@ -299,7 +299,7 @@ struct AuthorsControllerTests {
 
     @Test func `Delete author with an invalid id is a bad request`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.DELETE, "api/v3/author/not-a-uuid/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/author/not-a-uuid", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .badRequest)
             })
         }

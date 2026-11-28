@@ -283,10 +283,10 @@ struct Retro2026AnalyticsTests {
             #expect(response.daily.map(\.date) == ["2026-12-01", "2026-12-02"])
             #expect(response.comparison.retro2025.people == 1)
 
-            try await app.testing().test(.GET, "api/v4/retro2026-analytics/wrong") { res async in
+            try await app.testing().test(.GET, "api/v4/retro2026-analytics", headers: .bearer("wrong")) { res async in
                 #expect(res.status == .forbidden)
             }
-            try await app.testing().test(.GET, "api/v4/retro2026-analytics/\(TestEnvironment.testPassword)") { res async in
+            try await app.testing().test(.GET, "api/v4/retro2026-analytics", headers: .admin) { res async in
                 #expect(res.status == .ok)
             }
         }

@@ -74,7 +74,7 @@ struct MusicGenresControllerTests {
         try await withTestApp { app in
             let id = try await createGenre(on: app)
 
-            try await app.testing().test(.DELETE, "api/v3/music-genre/\(id.uuidString)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/music-genre/\(id.uuidString)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
 
@@ -96,7 +96,7 @@ struct MusicGenresControllerTests {
             let id = try await createGenre(on: app)
             let lowercased = id.uuidString.lowercased()
 
-            try await app.testing().test(.DELETE, "api/v3/music-genre/\(lowercased)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/music-genre/\(lowercased)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
 
@@ -107,7 +107,7 @@ struct MusicGenresControllerTests {
 
     @Test func `Delete music genre is not found for an unknown genre`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.DELETE, "api/v3/music-genre/\(UUID().uuidString)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/music-genre/\(UUID().uuidString)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .notFound)
             })
             let eventCount = try await UpdateEvent.query(on: app.db).count()
@@ -119,7 +119,7 @@ struct MusicGenresControllerTests {
         try await withTestApp { app in
             let id = try await createGenre(on: app)
 
-            try await app.testing().test(.DELETE, "api/v3/music-genre/\(id.uuidString)/wrong", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/music-genre/\(id.uuidString)", headers: .bearer("wrong"), afterResponse: { res async in
                 #expect(res.status == .forbidden)
             })
             let saved = try await MusicGenre.find(id, on: app.db)
@@ -129,7 +129,7 @@ struct MusicGenresControllerTests {
 
     @Test func `Delete music genre with an invalid id is a bad request`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.DELETE, "api/v3/music-genre/not-a-uuid/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/music-genre/not-a-uuid", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .badRequest)
             })
         }

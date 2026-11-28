@@ -124,10 +124,10 @@ extension PushBroadcastController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let v4 = routes.grouped("api", "v4")
 
-        v4.admin(.GET, "push-audience", ":password", use: getAudienceHandlerV4)
-        v4.admin(.POST, "push-broadcasts", ":password", use: postBroadcastHandlerV4)
-        v4.admin(.GET, "push-broadcasts", ":password", use: getBroadcastsHandlerV4)
-        v4.admin(.GET, "push-broadcast", ":id", ":password", use: getBroadcastHandlerV4)
-        v4.admin(.POST, "push-broadcast", ":id", "cancel", ":password", use: postCancelBroadcastHandlerV4)
+        v4.get("push-audience", use: getAudienceHandlerV4)
+        v4.post("push-broadcasts", use: postBroadcastHandlerV4)
+        v4.get("push-broadcasts", use: getBroadcastsHandlerV4)
+        v4.get("push-broadcast", ":id", use: getBroadcastHandlerV4)
+        v4.post("push-broadcast", ":id", "cancel", use: postCancelBroadcastHandlerV4)
     }
 }

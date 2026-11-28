@@ -6,7 +6,6 @@ import Foundation
 struct RetroBannerControllerTests {
 
     private let path = "api/v4/retro-banner"
-    private var protectedPath: String { "\(path)/\(TestEnvironment.testPassword)" }
 
     // MARK: - Visibility
 
@@ -62,7 +61,7 @@ struct RetroBannerControllerTests {
             try await set(RetroBannerSettings(enabled: true, minimumVersion: "13.9"), on: app) { res async in
                 #expect(res.status == .ok)
             }
-            try await app.testing().test(.DELETE, protectedPath) { res async in
+            try await app.testing().test(.DELETE, path, headers: .admin) { res async in
                 #expect(res.status == .noContent)
             }
             try await expectShow(false, appVersion: "13.9", on: app)
@@ -77,7 +76,7 @@ struct RetroBannerControllerTests {
                 #expect(res.status == .ok)
                 #expect(try res.content.decode(RetroBannerSettings.self).minimumVersion == "13.9")
             }
-            try await app.testing().test(.GET, "\(path)/settings/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "\(path)/settings", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 #expect(try res.content.decode(RetroBannerSettings.self) == RetroBannerSettings(enabled: true, minimumVersion: "13.9"))
             }
@@ -86,7 +85,7 @@ struct RetroBannerControllerTests {
 
     @Test func `Settings are not found while nothing is set`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "\(path)/settings/\(TestEnvironment.testPassword)") { res async in
+            try await app.testing().test(.GET, "\(path)/settings", headers: .admin) { res async in
                 #expect(res.status == .notFound)
             }
         }
@@ -103,15 +102,15 @@ struct RetroBannerControllerTests {
 
     @Test func `Wrong password is forbidden`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.POST, "\(path)/wrong", beforeRequest: { req async throws in
+            try await app.testing().test(.POST, path, headers: .bearer("wrong"), beforeRequest: { req async throws in
                 try req.content.encode(RetroBannerSettings(enabled: true, minimumVersion: "13.9"))
             }) { res async in
                 #expect(res.status == .forbidden)
             }
-            try await app.testing().test(.GET, "\(path)/settings/wrong") { res async in
+            try await app.testing().test(.GET, "\(path)/settings", headers: .bearer("wrong")) { res async in
                 #expect(res.status == .forbidden)
             }
-            try await app.testing().test(.DELETE, "\(path)/wrong") { res async in
+            try await app.testing().test(.DELETE, path, headers: .bearer("wrong")) { res async in
                 #expect(res.status == .forbidden)
             }
         }
@@ -124,7 +123,7 @@ struct RetroBannerControllerTests {
         on app: Application,
         afterResponse: @escaping (TestingHTTPResponse) async throws -> Void
     ) async throws {
-        try await app.testing().test(.POST, protectedPath, beforeRequest: { req async throws in
+        try await app.testing().test(.POST, path, headers: .admin, beforeRequest: { req async throws in
             try req.content.encode(settings)
         }, afterResponse: afterResponse)
     }

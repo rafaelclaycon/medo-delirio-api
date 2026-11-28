@@ -192,9 +192,9 @@ extension ElectionController: RouteCollection {
         let v4 = routes.grouped("api", "v4")
 
         v4.get("election", "live", use: getLiveHandlerV4)
-        v4.admin(.GET, "election", "status", ":password", use: getStatusHandlerV4)
-        v4.admin(.POST, "election", "settings", ":password", use: postSettingsHandlerV4)
-        v4.admin(.GET, "election", "channels", ":password", use: getChannelsHandlerV4)
-        v4.admin(.POST, "election", "channels", ":password", use: postChannelsHandlerV4)
+        v4.get("election", "status", use: getStatusHandlerV4)
+        v4.post("election", "settings", use: postSettingsHandlerV4)
+        v4.get("election", "channels", use: getChannelsHandlerV4)
+        v4.post("election", "channels", use: postChannelsHandlerV4)
     }
 }

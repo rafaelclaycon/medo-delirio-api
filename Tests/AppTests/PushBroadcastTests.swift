@@ -136,7 +136,7 @@ struct PushBroadcastTests {
             try await PushDevice(installId: "c", pushToken: "").save(on: app.db)
             try await PushDevice(installId: "d", pushToken: nil).save(on: app.db)
 
-            try await app.testing().test(.GET, "api/v4/push-audience/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/push-audience", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 #expect(try res.content.decode(PushAudience.self).deviceCount == 2)
             }
@@ -145,10 +145,10 @@ struct PushBroadcastTests {
 
     @Test func `Broadcast routes need the password`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v4/push-broadcasts/wrong") { res async in
+            try await app.testing().test(.GET, "api/v4/push-broadcasts", headers: .bearer("wrong")) { res async in
                 #expect(res.status == .unauthorized)
             }
-            try await app.testing().test(.POST, "api/v4/push-broadcasts/wrong", beforeRequest: { req in
+            try await app.testing().test(.POST, "api/v4/push-broadcasts", headers: .bearer("wrong"), beforeRequest: { req in
                 try req.content.encode(PushBroadcastRequest(title: "Oi", body: "Tchau"))
             }) { res async in
                 #expect(res.status == .unauthorized)
@@ -158,7 +158,7 @@ struct PushBroadcastTests {
 
     @Test func `Broadcast needs a title and body`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.POST, "api/v4/push-broadcasts/\(TestEnvironment.testPassword)", beforeRequest: { req in
+            try await app.testing().test(.POST, "api/v4/push-broadcasts", headers: .admin, beforeRequest: { req in
                 try req.content.encode(PushBroadcastRequest(title: "  ", body: "Texto"))
             }) { res async in
                 #expect(res.status == .badRequest)
@@ -169,7 +169,7 @@ struct PushBroadcastTests {
     @Test func `Broadcast to no devices finishes and shows in the history`() async throws {
         try await withTestApp { app in
             var started: PushBroadcastStatus?
-            try await app.testing().test(.POST, "api/v4/push-broadcasts/\(TestEnvironment.testPassword)", beforeRequest: { req in
+            try await app.testing().test(.POST, "api/v4/push-broadcasts", headers: .admin, beforeRequest: { req in
                 try req.content.encode(PushBroadcastRequest(title: "Oi", body: "Tchau"))
             }) { res async throws in
                 #expect(res.status == .accepted)
@@ -183,10 +183,10 @@ struct PushBroadcastTests {
                 try await Task.sleep(for: .milliseconds(20))
             }
 
-            try await app.testing().test(.GET, "api/v4/push-broadcast/\(broadcast.id)/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/push-broadcast/\(broadcast.id)", headers: .admin) { res async throws in
                 #expect(try res.content.decode(PushBroadcastStatus.self).state == .finished)
             }
-            try await app.testing().test(.GET, "api/v4/push-broadcasts/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/push-broadcasts", headers: .admin) { res async throws in
                 #expect(try res.content.decode([PushBroadcastStatus].self).map(\.id) == [broadcast.id])
             }
         }

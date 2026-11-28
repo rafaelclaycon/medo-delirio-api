@@ -140,8 +140,8 @@ extension UpdateEventsController: RouteCollection {
         let v3 = routes.grouped("api", "v3")
 
         v3.get("update-events", ":date", use: getUpdateEventsHandlerV3)
-        v3.admin(.PUT, "change-update-visibility", ":updateId", ":newValue", ":password", use: putChangeUpdateVisibilityHandlerV3)
-        v3.admin(.PUT, "update-content", ":password", use: putUpdateContentHandlerV3)
-        v3.admin(.POST, "update-content-file", ":type", ":id", ":password", use: postUpdateContentFileHandlerV3)
+        v3.put("change-update-visibility", ":updateId", ":newValue", use: putChangeUpdateVisibilityHandlerV3)
+        v3.put("update-content", use: putUpdateContentHandlerV3)
+        v3.post("update-content-file", ":type", ":id", use: postUpdateContentFileHandlerV3)
     }
 }

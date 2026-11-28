@@ -148,7 +148,7 @@ struct ReactionsControllerTests {
             let id = try await createReaction(title: "Antigo", position: 1, on: app)
             let body = #"{"id": "\#(id.uuidString)", "title": "Novo", "position": 7, "image": "https://example.com/novo.jpg", "lastUpdate": "2026-11-01T10:00:00.000Z", "attributionText": null, "attributionURL": "https://example.com/autor"}"#
 
-            try await app.testing().test(.PUT, "api/v4/reaction/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v4/reaction", headers: .admin, beforeRequest: { req async throws in
                 req.headers.contentType = .json
                 req.body = ByteBuffer(string: body)
             }, afterResponse: { res async in
@@ -169,7 +169,7 @@ struct ReactionsControllerTests {
         try await withTestApp { app in
             let body = #"{"id": "\#(UUID().uuidString)", "title": "Novo", "position": 7, "image": "", "lastUpdate": ""}"#
 
-            try await app.testing().test(.PUT, "api/v4/reaction/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v4/reaction", headers: .admin, beforeRequest: { req async throws in
                 req.headers.contentType = .json
                 req.body = ByteBuffer(string: body)
             }, afterResponse: { res async in
@@ -183,7 +183,7 @@ struct ReactionsControllerTests {
             let id = try await createReaction(title: "Antigo", on: app)
             let body = #"{"id": "\#(id.uuidString)", "title": "Novo", "position": 7, "image": "", "lastUpdate": ""}"#
 
-            try await app.testing().test(.PUT, "api/v4/reaction/wrong", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v4/reaction", headers: .bearer("wrong"), beforeRequest: { req async throws in
                 req.headers.contentType = .json
                 req.body = ByteBuffer(string: body)
             }, afterResponse: { res async in
@@ -202,7 +202,7 @@ struct ReactionsControllerTests {
             try await createReaction(title: "Outra", on: app)
             try await addSound("SOUND-1", to: id.uuidString, on: app)
 
-            try await app.testing().test(.DELETE, "api/v4/delete-all-reactions/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v4/delete-all-reactions", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
             let reactionCount = try await Reaction.query(on: app.db).count()
@@ -218,7 +218,7 @@ struct ReactionsControllerTests {
             try await addSound("SOUND-1", to: id.uuidString, on: app)
             try await addSound("SOUND-2", to: UUID().uuidString, on: app)
 
-            try await app.testing().test(.DELETE, "api/v4/delete-all-reaction-sounds/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v4/delete-all-reaction-sounds", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
             let reactionCount = try await Reaction.query(on: app.db).count()
@@ -236,7 +236,7 @@ struct ReactionsControllerTests {
             try await addSound("SOUND-2", to: id.uuidString, on: app)
             try await addSound("SOUND-3", to: other.uuidString, on: app)
 
-            try await app.testing().test(.DELETE, "api/v4/delete-reaction-sounds/\(id.uuidString)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v4/delete-reaction-sounds/\(id.uuidString)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
             let remaining = try await ReactionSound.query(on: app.db).all().map(\.soundId)
@@ -248,7 +248,7 @@ struct ReactionsControllerTests {
 
     @Test func `Delete reaction sounds for a reaction without sounds is OK`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.DELETE, "api/v4/delete-reaction-sounds/\(UUID().uuidString)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v4/delete-reaction-sounds/\(UUID().uuidString)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
         }
@@ -260,7 +260,7 @@ struct ReactionsControllerTests {
             let other = try await createReaction(title: "Outra", on: app)
             try await addSound("SOUND-1", to: id.uuidString, on: app)
 
-            try await app.testing().test(.DELETE, "api/v4/delete-reaction/\(id.uuidString)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v4/delete-reaction/\(id.uuidString)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
             let remaining = try await Reaction.query(on: app.db).all().compactMap(\.id)
@@ -273,7 +273,7 @@ struct ReactionsControllerTests {
     /// Deleting by query doesn't check that anything matched.
     @Test func `Delete reaction for an unknown id is still OK`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.DELETE, "api/v4/delete-reaction/\(UUID().uuidString)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v4/delete-reaction/\(UUID().uuidString)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
         }
@@ -281,7 +281,7 @@ struct ReactionsControllerTests {
 
     @Test func `Delete reaction with an invalid id is a bad request`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.DELETE, "api/v4/delete-reaction/not-a-uuid/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v4/delete-reaction/not-a-uuid", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .badRequest)
             })
         }
@@ -293,12 +293,12 @@ struct ReactionsControllerTests {
             try await addSound("SOUND-1", to: id.uuidString, on: app)
 
             for path in [
-                "delete-all-reactions/wrong",
-                "delete-all-reaction-sounds/wrong",
-                "delete-reaction-sounds/\(id.uuidString)/wrong",
-                "delete-reaction/\(id.uuidString)/wrong",
+                "delete-all-reactions",
+                "delete-all-reaction-sounds",
+                "delete-reaction-sounds/\(id.uuidString)",
+                "delete-reaction/\(id.uuidString)",
             ] {
-                try await app.testing().test(.DELETE, "api/v4/\(path)", afterResponse: { res async in
+                try await app.testing().test(.DELETE, "api/v4/\(path)", headers: .bearer("wrong"), afterResponse: { res async in
                     #expect(res.status == .forbidden, "\(path)")
                 })
             }

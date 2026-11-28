@@ -50,7 +50,7 @@ struct ContentAnalyticsTests {
             try await metric("didViewEpisode", install: "e", at: startOf(5), on: app)
             try await metric("didPlayEpisode(old)", install: "f", at: daysAgo(40), on: app)
 
-            try await app.testing().test(.GET, "api/v4/episode-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/episode-analytics", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 #expect(Set(try self.jsonObject(res).keys) == [
                     "dailyUniqueUsers", "totalUniqueUsers", "totalViewers", "usersWhoPlayed",
@@ -74,7 +74,7 @@ struct ContentAnalyticsTests {
 
     @Test func `Episode analytics is zero without metrics`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v4/episode-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/episode-analytics", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let response = try res.content.decode(EpisodeAnalyticsResponse.self)
                 #expect(response.dailyUniqueUsers.count == 30)
@@ -103,7 +103,7 @@ struct ContentAnalyticsTests {
             try await metric("dismissed", from: "ShareClipWhatsNew", at: startOf(0), on: app)
             try await metric("clip_shared(transcript=true)", from: "ShareClip", at: daysAgo(40), on: app)
 
-            try await app.testing().test(.GET, "api/v4/share-clip-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/share-clip-analytics", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 #expect(Set(try self.jsonObject(res).keys) == [
                     "dailySharesLast30Days", "tapCount", "sharedCount", "sharedWithTranscriptCount",
@@ -130,7 +130,7 @@ struct ContentAnalyticsTests {
 
     @Test func `Share clip analytics is zero without metrics`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v4/share-clip-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/share-clip-analytics", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let response = try res.content.decode(ShareClipAnalyticsResponse.self)
                 #expect(response.dailySharesLast30Days.count == 30)
@@ -164,7 +164,7 @@ struct ContentAnalyticsTests {
             try await metric("chapter_issue_reported", from: "NowPlaying", at: startOf(0), on: app)
             try await metric("chapter_issue_reported", from: "NowPlaying", at: daysAgo(40), on: app)
 
-            try await app.testing().test(.GET, "api/v4/chapters-usage-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/chapters-usage-analytics", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 #expect(Set(try self.jsonObject(res).keys) == [
                     "dailyChapterTapsLast30Days", "tapCountEpisodeDetail", "tapCountNowPlaying",
@@ -210,7 +210,7 @@ struct ContentAnalyticsTests {
             try await metric("didTapChapter(9, Fim)", from: "Elsewhere", at: daysAgo(1), on: app)
             try await metric("didTapChapter(sem título)", from: "NowPlaying", at: daysAgo(1), on: app)
 
-            try await app.testing().test(.GET, "api/v4/chapters-usage-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/chapters-usage-analytics", headers: .admin) { res async throws in
                 let response = try res.content.decode(ChaptersUsageAnalyticsResponse.self)
                 #expect(response.topChapters.map { "\($0.id) \($0.title) \($0.tapCount)" } == [
                     "7 Título novo 3",
@@ -229,7 +229,7 @@ struct ContentAnalyticsTests {
                 }
             }
 
-            try await app.testing().test(.GET, "api/v4/chapters-usage-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/chapters-usage-analytics", headers: .admin) { res async throws in
                 let response = try res.content.decode(ChaptersUsageAnalyticsResponse.self)
                 #expect(response.topChapters.map(\.id) == Array((3...17).reversed()))
             }
@@ -238,10 +238,10 @@ struct ContentAnalyticsTests {
 
     // MARK: - Passwords
 
-    @Test(arguments: ["api/v4/episode-analytics/wrong", "api/v4/share-clip-analytics/wrong", "api/v4/chapters-usage-analytics/wrong"])
+    @Test(arguments: ["api/v4/episode-analytics", "api/v4/share-clip-analytics", "api/v4/chapters-usage-analytics"])
     func `Every route rejects a wrong password`(path: String) async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, path) { res async in
+            try await app.testing().test(.GET, path, headers: .bearer("wrong")) { res async in
                 #expect(res.status == .forbidden)
             }
         }

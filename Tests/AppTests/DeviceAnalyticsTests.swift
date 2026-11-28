@@ -42,7 +42,7 @@ struct DeviceAnalyticsTests {
             try await signal("old", version: "17.0", timeZone: "Asia/Tokyo", at: daysAgo(40), on: app)
             try await signal("sim", model: "iPhone Simulator", version: "26.0", at: daysAgo(1), on: app)
 
-            try await app.testing().test(.GET, "api/v3/device-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/device-analytics", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let json = try #require(try self.jsonObject(res) as? [String: Any])
                 #expect(Set(json.keys) == ["top_ios_versions", "top_device_models", "top_device_types", "top_timezones", "total_timezones_count"])
@@ -75,7 +75,7 @@ struct DeviceAnalyticsTests {
                 }
             }
 
-            try await app.testing().test(.GET, "api/v3/device-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/device-analytics", headers: .admin) { res async throws in
                 let response = try res.content.decode(DeviceAnalyticsResponse.self)
                 #expect(response.top_device_models.map(\.model_name) == (3...12).reversed().map { "Model\($0)" })
                 #expect(response.top_timezones.map(\.timezone) == (3...12).reversed().map { "Zone/\($0)" })
@@ -86,7 +86,7 @@ struct DeviceAnalyticsTests {
 
     @Test func `Device analytics is empty without signals`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v3/device-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/device-analytics", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let response = try res.content.decode(DeviceAnalyticsResponse.self)
                 #expect(response.top_ios_versions.isEmpty)
@@ -110,7 +110,7 @@ struct DeviceAnalyticsTests {
             try await signal("c", model: "iPhone17,1", at: "2026-10-02T10:00:00.000Z", on: app)
             try await signal("sim", model: "iPhone Simulator", at: "2026-07-01T10:00:00.000Z", on: app)
 
-            try await app.testing().test(.GET, "api/v3/device-model-history/iPhone17,1/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/device-model-history/iPhone17,1", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let json = try #require(try self.jsonObject(res) as? [String: Any])
                 #expect(Set(json.keys) == ["model_name", "history"])
@@ -127,7 +127,7 @@ struct DeviceAnalyticsTests {
         try await withTestApp { app in
             try await signal("a", at: "2026-10-01T10:00:00.000Z", on: app)
 
-            try await app.testing().test(.GET, "api/v3/device-model-history/x'%20OR%20'1'='1/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/device-model-history/x'%20OR%20'1'='1", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let response = try res.content.decode(DeviceModelHistoryResponse.self)
                 #expect(response.history.map { "\($0.month) \($0.count)/\($0.total)" } == ["2026-10 0/1"])
@@ -143,7 +143,7 @@ struct DeviceAnalyticsTests {
             try await signal("d", model: "", at: "2026-10-02T10:00:00.000Z", on: app)
             try await signal("sim", model: "iPad Simulator", at: "2026-10-02T10:00:00.000Z", on: app)
 
-            try await app.testing().test(.GET, "api/v3/all-device-model-names/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/all-device-model-names", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 #expect(try res.content.decode([String].self) == ["iPad16,3", "iPhone17,1"])
             }
@@ -161,7 +161,7 @@ struct DeviceAnalyticsTests {
             try await signal("c", version: "26", at: "2026-10-03T10:00:00.000Z", on: app)
             try await signal("d", version: "18.7", at: "2026-11-01T10:00:00.000Z", on: app)
 
-            try await app.testing().test(.GET, "api/v3/ios-version-history/26/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/ios-version-history/26", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let json = try #require(try self.jsonObject(res) as? [String: Any])
                 #expect(Set(json.keys) == ["major_version", "history"])
@@ -183,7 +183,7 @@ struct DeviceAnalyticsTests {
             try await signal("e", version: "", at: "2026-10-01T10:00:00.000Z", on: app)
             try await signal("sim", model: "iPhone Simulator", version: "27.0", at: "2026-10-01T10:00:00.000Z", on: app)
 
-            try await app.testing().test(.GET, "api/v3/all-ios-versions/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/all-ios-versions", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 #expect(try res.content.decode([String].self) == ["9", "18", "26"])
             }
@@ -198,7 +198,7 @@ struct DeviceAnalyticsTests {
             try await signal("c", model: "iPhone15,2", version: "26.0", at: "2026-10-02T10:00:00.000Z", on: app)
             try await signal("d", model: "iPhone12,1", version: "18.6", at: "2026-08-01T10:00:00.000Z", on: app)
 
-            try await app.testing().test(.GET, "api/v3/ios-version-device-breakdown/26/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/ios-version-device-breakdown/26", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let json = try #require(try self.jsonObject(res) as? [String: Any])
                 #expect(Set(json.keys) == ["major_version", "devices"])
@@ -218,7 +218,7 @@ struct DeviceAnalyticsTests {
         try await withTestApp { app in
             try await signal("a", version: "26.0", at: "2026-10-01T10:00:00.000Z", on: app)
 
-            try await app.testing().test(.GET, "api/v3/ios-version-device-breakdown/99/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/ios-version-device-breakdown/99", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let response = try res.content.decode(IOSVersionDeviceBreakdownResponse.self)
                 #expect(response.major_version == "99")
@@ -230,16 +230,16 @@ struct DeviceAnalyticsTests {
     // MARK: - Passwords
 
     @Test(arguments: [
-        "api/v3/device-analytics/wrong",
-        "api/v3/device-model-history/iPhone17,1/wrong",
-        "api/v3/all-device-model-names/wrong",
-        "api/v3/ios-version-history/26/wrong",
-        "api/v3/all-ios-versions/wrong",
-        "api/v3/ios-version-device-breakdown/26/wrong"
+        "api/v3/device-analytics",
+        "api/v3/device-model-history/iPhone17,1",
+        "api/v3/all-device-model-names",
+        "api/v3/ios-version-history/26",
+        "api/v3/all-ios-versions",
+        "api/v3/ios-version-device-breakdown/26"
     ])
     func `Every device route rejects a wrong password`(path: String) async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, path) { res async in
+            try await app.testing().test(.GET, path, headers: .bearer("wrong")) { res async in
                 #expect(res.status == .forbidden)
             }
         }

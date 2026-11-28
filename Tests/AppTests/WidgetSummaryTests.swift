@@ -104,10 +104,10 @@ struct WidgetSummaryTests {
 
     @Test func `Route needs the analytics password`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v4/widget-summary/wrong") { res async in
+            try await app.testing().test(.GET, "api/v4/widget-summary", headers: .bearer("wrong")) { res async in
                 #expect(res.status == .forbidden)
             }
-            try await app.testing().test(.GET, "api/v4/widget-summary/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/widget-summary", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 #expect(throws: Never.self) {
                     try res.content.decode(WidgetSummaryResponse.self)

@@ -74,6 +74,6 @@ extension AskForMoneyController: RouteCollection {
         v4.get("money-info", use: getMoneyInfoHandlerV4)
         v1.post("display-ask-for-money-view", use: postDisplayAskForMoneyViewHandlerV1)
         v2.post("set-test-version", use: postSetTestVersionHandlerV2)
-        v4.admin(.POST, "money-info", ":password", use: postMoneyInfoHandlerV4)
+        v4.post("money-info", use: postMoneyInfoHandlerV4)
     }
 }

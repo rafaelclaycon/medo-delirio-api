@@ -127,7 +127,7 @@ struct SongsControllerTests {
 
     @Test func `Delete song with an invalid id is a bad request`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.DELETE, "api/v3/song/not-a-uuid/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/song/not-a-uuid", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .badRequest)
             })
         }

@@ -1382,7 +1382,7 @@ extension StatisticsController {
     }
     
     /// Route 1: Hourly Version Data for a Day
-    /// GET /api/v4/version-signals-hourly/:date/:password
+    /// GET /api/v4/version-signals-hourly/:date
     func getVersionSignalsHourlyHandlerV4(req: Request) async throws -> VersionSignalsHourlyResponse {
         guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
             throw Abort(.forbidden)
@@ -1477,7 +1477,7 @@ extension StatisticsController {
     }
     
     /// Route 2: Daily Version Trend (last N days)
-    /// GET /api/v4/version-adoption-daily/:days/:password
+    /// GET /api/v4/version-adoption-daily/:days
     func getVersionAdoptionDailyHandlerV4(req: Request) async throws -> VersionAdoptionDailyResponse {
         guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
             throw Abort(.forbidden)
@@ -1525,7 +1525,7 @@ extension StatisticsController {
     }
     
     /// Route 3: Current Version Distribution
-    /// GET /api/v4/version-distribution/:password
+    /// GET /api/v4/version-distribution
     func getVersionDistributionHandlerV4(req: Request) async throws -> VersionDistributionResponse {
         guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
             throw Abort(.forbidden)
@@ -2696,21 +2696,21 @@ extension StatisticsController: RouteCollection {
         v3.get("sound-share-count-stats-from", ":date", use: getSoundShareCountStatsFromHandlerV3)
         v3.get("sound-share-count-stats-from-to", ":firstDate", ":secondDate", use: getSoundShareCountStatsFromToHandlerV3)
         v3.get("sound-share-count-stats-for", ":soundId", use: getSoundShareCountStatsForSoundIdHandler)
-        v3.admin(.GET, "active-users-count-from", ":date", ":password", use: getActiveUsersCountFromHandlerV3)
-        v3.admin(.GET, "active-users-daily-last-30-days", ":password", use: getActiveUsersDailyLast30DaysHandlerV3)
-        v4.admin(.GET, "unique-users", ":password", use: getUniqueUsersHandlerV4)
-        v3.admin(.GET, "device-analytics", ":password", use: getDeviceAnalyticsHandlerV3)
-        v3.admin(.GET, "device-model-history", ":modelName", ":password", use: getDeviceModelHistoryHandlerV3)
-        v3.admin(.GET, "all-device-model-names", ":password", use: getAllDeviceModelNamesHandlerV3)
-        v3.admin(.GET, "ios-version-history", ":majorVersion", ":password", use: getIOSVersionHistoryHandlerV3)
-        v3.admin(.GET, "all-ios-versions", ":password", use: getAllIOSVersionsHandlerV3)
-        v3.admin(.GET, "ios-version-device-breakdown", ":majorVersion", ":password", use: getIOSVersionDeviceBreakdownHandlerV3)
-        v3.admin(.GET, "navigation-analytics", ":password", use: getNavigationAnalyticsHandlerV3)
-        v3.admin(.GET, "sessions-count-from", ":date", ":password", use: getSessionsCountFromHandlerV3)
+        v3.get("active-users-count-from", ":date", use: getActiveUsersCountFromHandlerV3)
+        v3.get("active-users-daily-last-30-days", use: getActiveUsersDailyLast30DaysHandlerV3)
+        v4.get("unique-users", use: getUniqueUsersHandlerV4)
+        v3.get("device-analytics", use: getDeviceAnalyticsHandlerV3)
+        v3.get("device-model-history", ":modelName", use: getDeviceModelHistoryHandlerV3)
+        v3.get("all-device-model-names", use: getAllDeviceModelNamesHandlerV3)
+        v3.get("ios-version-history", ":majorVersion", use: getIOSVersionHistoryHandlerV3)
+        v3.get("all-ios-versions", use: getAllIOSVersionsHandlerV3)
+        v3.get("ios-version-device-breakdown", ":majorVersion", use: getIOSVersionDeviceBreakdownHandlerV3)
+        v3.get("navigation-analytics", use: getNavigationAnalyticsHandlerV3)
+        v3.get("sessions-count-from", ":date", use: getSessionsCountFromHandlerV3)
 
         // Off until Retro 2026, like the other Retro2025 routes below.
         // v4.get("retro2025-share-count", ":date", use: getRetro2025ShareCountHandlerV4)
-        v4.admin(.GET, "weekly-highlights-stats", ":password", use: getWeeklyHighlightsStatsHandlerV4)
+        v4.get("weekly-highlights-stats", use: getWeeklyHighlightsStatsHandlerV4)
         v1.post("share-count-stat", use: postShareCountStatHandlerV1)
         v1.post("shared-to-bundle-id", use: postSharedToBundleIdHandlerV1)
 
@@ -2741,37 +2741,37 @@ extension StatisticsController: RouteCollection {
         // v4.get("retro2025-user-stats-range", ":startDate", ":endDate", use: getRetro2025UserStatsRangeHandlerV4)
 
         // Version Analytics
-        v4.admin(.GET, "version-signals-hourly", ":date", ":password", use: getVersionSignalsHourlyHandlerV4)
-        v4.admin(.GET, "version-adoption-daily", ":days", ":password", use: getVersionAdoptionDailyHandlerV4)
-        v4.admin(.GET, "version-distribution", ":password", use: getVersionDistributionHandlerV4)
+        v4.get("version-signals-hourly", ":date", use: getVersionSignalsHourlyHandlerV4)
+        v4.get("version-adoption-daily", ":days", use: getVersionAdoptionDailyHandlerV4)
+        v4.get("version-distribution", use: getVersionDistributionHandlerV4)
 
         // Episode Analytics
-        v4.admin(.GET, "episode-analytics", ":password", use: getEpisodeAnalyticsHandlerV4)
+        v4.get("episode-analytics", use: getEpisodeAnalyticsHandlerV4)
         v4.get("episode-play-count-stats-all-time", use: getEpisodePlayCountStatsAllTimeHandlerV4)
         v4.get("episode-play-count-stats-from", ":date", use: getEpisodePlayCountStatsFromHandlerV4)
         v4.get("episode-play-count-stats-from-to", ":firstDate", ":secondDate", use: getEpisodePlayCountStatsFromToHandlerV4)
         v4.get("popular-episodes-this-week", use: getPopularEpisodesThisWeekHandlerV4)
 
         // Share Clip Analytics
-        v4.admin(.GET, "share-clip-analytics", ":password", use: getShareClipAnalyticsHandlerV4)
+        v4.get("share-clip-analytics", use: getShareClipAnalyticsHandlerV4)
 
         // Chapters Analytics
-        v4.admin(.GET, "chapters-usage-analytics", ":password", use: getChaptersUsageAnalyticsHandlerV4)
+        v4.get("chapters-usage-analytics", use: getChaptersUsageAnalyticsHandlerV4)
 
         // Folder Research Analytics
-        v4.admin(.GET, "folder-research-analytics", ":password", use: getFolderResearchAnalyticsHandlerV4)
+        v4.get("folder-research-analytics", use: getFolderResearchAnalyticsHandlerV4)
 
         // Watch Pairing Analytics
-        v4.admin(.GET, "watch-pairing-rate", ":password", use: getWatchPairingRateHandlerV4)
+        v4.get("watch-pairing-rate", use: getWatchPairingRateHandlerV4)
 
         // Games Analytics
-        v4.admin(.GET, "games-analytics", ":password", use: getGamesAnalyticsHandlerV4)
+        v4.get("games-analytics", use: getGamesAnalyticsHandlerV4)
 
         // Retrospectiva 2026 Analytics
-        v4.admin(.GET, "retro2026-analytics", ":password", use: getRetro2026AnalyticsHandlerV4)
+        v4.get("retro2026-analytics", use: getRetro2026AnalyticsHandlerV4)
 
         // Election Live Activity Analytics
-        v4.admin(.GET, "election-live-analytics", ":password", use: getElectionLiveAnalyticsHandlerV4)
-        v4.admin(.GET, "election-live-analytics", "series", ":password", use: getElectionLiveSeriesHandlerV4)
+        v4.get("election-live-analytics", use: getElectionLiveAnalyticsHandlerV4)
+        v4.get("election-live-analytics", "series", use: getElectionLiveSeriesHandlerV4)
     }
 }

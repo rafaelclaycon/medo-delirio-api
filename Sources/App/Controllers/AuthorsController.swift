@@ -155,12 +155,12 @@ extension AuthorsController: RouteCollection {
         let v3 = routes.grouped("api", "v3")
         let v4 = routes.grouped("api", "v4")
 
-        v3.admin(.POST, "import-authors", ":password", use: postImportAuthorsHandlerV3)
-        v3.admin(.POST, "create-author", ":password", use: postCreateAuthorHandlerV3)
-        v3.admin(.PUT, "update-author", ":password", use: putUpdateAuthorHandlerV3)
+        v3.post("import-authors", use: postImportAuthorsHandlerV3)
+        v3.post("create-author", use: postCreateAuthorHandlerV3)
+        v3.put("update-author", use: putUpdateAuthorHandlerV3)
         v3.get("author", ":id", use: getAuthorHandlerV3) // Links and no links
         v4.get("author-links-first-open", use: getAuthorLinksHandlerV4)
         v3.get("all-authors", use: getAllAuthorsHandlerV3)
-        v3.admin(.DELETE, "author", ":id", ":password", use: deleteAuthorHandlerV3)
+        v3.delete("author", ":id", use: deleteAuthorHandlerV3)
     }
 }

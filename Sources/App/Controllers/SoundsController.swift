@@ -134,10 +134,10 @@ extension SoundsController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let v3 = routes.grouped("api", "v3")
 
-        v3.admin(.POST, "import-sounds", ":password", use: postImportSoundsHandlerV3)
-        v3.admin(.POST, "create-sound", ":password", use: postCreateSoundHandlerV3)
+        v3.post("import-sounds", use: postImportSoundsHandlerV3)
+        v3.post("create-sound", use: postCreateSoundHandlerV3)
         v3.get("sound", ":id", use: getSoundHandlerV3)
         v3.get("all-sounds", use: getAllSoundsHandlerV3)
-        v3.admin(.DELETE, "sound", ":id", ":password", use: deleteSoundHandlerV3)
+        v3.delete("sound", ":id", use: deleteSoundHandlerV3)
     }
 }

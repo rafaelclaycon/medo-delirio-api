@@ -140,8 +140,8 @@ struct ElectionLiveSeriesRouteTests {
         )
     }
 
-    private func path(_ query: String, password: String = TestEnvironment.testPassword) -> String {
-        "api/v4/election-live-analytics/series/\(password)?\(query)"
+    private func path(_ query: String) -> String {
+        "api/v4/election-live-analytics/series?\(query)"
     }
 
     @Test func `Returns the series from the banner events`() async throws {
@@ -159,7 +159,7 @@ struct ElectionLiveSeriesRouteTests {
                 try await metric.create(on: app.db)
             }
 
-            try await app.testing().test(.GET, path("since=2026-10-04T20:00:00Z&until=2026-10-04T21:00:00Z&bucketMinutes=15")) { res async throws in
+            try await app.testing().test(.GET, path("since=2026-10-04T20:00:00Z&until=2026-10-04T21:00:00Z&bucketMinutes=15"), headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let body = try res.content.decode(ElectionLiveSeriesResponse.self)
                 #expect(body.bucketMinutes == 15)
@@ -184,7 +184,7 @@ struct ElectionLiveSeriesRouteTests {
                 try await metric.create(on: app.db)
             }
 
-            try await app.testing().test(.GET, "api/v4/election-live-analytics/\(TestEnvironment.testPassword)?since=2026-10-04T20:00:00Z") { res async throws in
+            try await app.testing().test(.GET, "api/v4/election-live-analytics?since=2026-10-04T20:00:00Z", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let body = try res.content.decode(ElectionLiveAnalyticsResponse.self)
                 #expect(body.uniqueStarters == 2)
@@ -197,7 +197,7 @@ struct ElectionLiveSeriesRouteTests {
 
     @Test func `Rejects a wrong password`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, path("bucketMinutes=10", password: "wrong")) { res async in
+            try await app.testing().test(.GET, path("bucketMinutes=10"), headers: .bearer("wrong")) { res async in
                 #expect(res.status == .forbidden)
             }
         }
@@ -211,7 +211,7 @@ struct ElectionLiveSeriesRouteTests {
     ])
     func `Rejects bad parameters`(query: String) async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, path(query)) { res async in
+            try await app.testing().test(.GET, path(query), headers: .admin) { res async in
                 #expect(res.status == .badRequest)
             }
         }

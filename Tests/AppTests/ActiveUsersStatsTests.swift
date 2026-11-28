@@ -24,7 +24,7 @@ struct ActiveUsersStatsTests {
             try await signal("install-2", at: "2026-10-03T10:00:00.000Z", on: app)
             try await signal("install-3", at: "2026-09-30T23:59:59.999Z", on: app)
 
-            try await app.testing().test(.GET, "api/v3/active-users-count-from/2026-10-01/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/active-users-count-from/2026-10-01", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let json = try #require(try self.jsonObject(res) as? [String: Any])
                 #expect(Set(json.keys) == ["activeUsers", "date"])
@@ -41,7 +41,7 @@ struct ActiveUsersStatsTests {
             try await signal("install-2", at: "2026-10-03T10:00:00.000Z", on: app)
             try await signal("install-3", at: "2026-09-30T23:59:59.999Z", on: app)
 
-            try await app.testing().test(.GET, "api/v3/sessions-count-from/2026-10-01/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/sessions-count-from/2026-10-01", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let json = try #require(try self.jsonObject(res) as? [String: Any])
                 #expect(Set(json.keys) == ["sessionsCount", "date"])
@@ -66,7 +66,7 @@ struct ActiveUsersStatsTests {
             try await signal("install-3", at: "\(yesterday)T12:00:00.000Z", on: app)
             try await signal("install-4", at: now.addingTimeInterval(-40 * 24 * 60 * 60).iso8601withFractionalSeconds, on: app)
 
-            try await app.testing().test(.GET, "api/v3/active-users-daily-last-30-days/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/active-users-daily-last-30-days", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let list = try #require(try self.jsonObject(res) as? [[String: Any]])
                 #expect(list.count == 30)
@@ -92,11 +92,11 @@ struct ActiveUsersStatsTests {
             let date = "2099-01-01' OR '1'='1"
             let encoded = date.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!
 
-            try await app.testing().test(.GET, "api/v3/active-users-count-from/\(encoded)/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/active-users-count-from/\(encoded)", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 #expect(try res.content.decode(ActiveUsersResponse.self).activeUsers == 0)
             }
-            try await app.testing().test(.GET, "api/v3/sessions-count-from/\(encoded)/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/sessions-count-from/\(encoded)", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 #expect(try res.content.decode(SessionsResponse.self).sessionsCount == 0)
             }
@@ -104,13 +104,13 @@ struct ActiveUsersStatsTests {
     }
 
     @Test(arguments: [
-        "api/v3/active-users-count-from/2026-10-01/wrong",
-        "api/v3/sessions-count-from/2026-10-01/wrong",
-        "api/v3/active-users-daily-last-30-days/wrong",
+        "api/v3/active-users-count-from/2026-10-01",
+        "api/v3/sessions-count-from/2026-10-01",
+        "api/v3/active-users-daily-last-30-days",
     ])
     func `Every endpoint rejects a wrong password`(path: String) async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, path) { res async in
+            try await app.testing().test(.GET, path, headers: .bearer("wrong")) { res async in
                 #expect(res.status == .forbidden)
             }
         }

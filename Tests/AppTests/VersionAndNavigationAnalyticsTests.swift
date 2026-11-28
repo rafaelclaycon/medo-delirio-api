@@ -59,7 +59,7 @@ struct VersionAndNavigationAnalyticsTests {
             try await metric("", at: daysAgo(1), on: app)
             try await metric("soundsTab", at: daysAgo(40), on: app)
 
-            try await app.testing().test(.GET, "api/v3/navigation-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/navigation-analytics", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let json = try #require(try self.jsonObject(res) as? [String: Any])
                 #expect(Set(json.keys) == ["top_screens", "total_views"])
@@ -79,7 +79,7 @@ struct VersionAndNavigationAnalyticsTests {
 
     @Test func `Navigation analytics is empty without metrics`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v3/navigation-analytics/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v3/navigation-analytics", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let response = try res.content.decode(NavigationAnalyticsResponse.self)
                 #expect(response.top_screens.isEmpty)
@@ -101,7 +101,7 @@ struct VersionAndNavigationAnalyticsTests {
             try await signal("e", version: "13.8", at: "2026-10-02T00:00:00.000Z", on: app)
             try await signal("f", version: "13.8", at: "2026-09-30T23:59:59.999Z", on: app)
 
-            try await app.testing().test(.GET, "api/v4/version-signals-hourly/2026-10-01/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/version-signals-hourly/2026-10-01", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let json = try #require(try self.jsonObject(res) as? [String: Any])
                 #expect(Set(json.keys) == ["date", "hours", "dayTotals"])
@@ -127,7 +127,7 @@ struct VersionAndNavigationAnalyticsTests {
             try await signal("b", version: "13.8", at: "2026-10-01T10:00:00.000Z", on: app)
             try await signal("c", version: "13.7", at: "2026-10-01T10:00:00.000Z", on: app)
 
-            try await app.testing().test(.GET, "api/v4/version-signals-hourly/2026-10-01/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/version-signals-hourly/2026-10-01", headers: .admin) { res async throws in
                 let response = try res.content.decode(VersionSignalsHourlyResponse.self)
                 #expect(response.dayTotals.map(\.percentage) == [66.7, 33.3])
             }
@@ -137,7 +137,7 @@ struct VersionAndNavigationAnalyticsTests {
     @Test(arguments: ["2026-10-1", "01-10-2026", "2026-10-01'%20OR%20'1'='1", "yesterday"])
     func `Version signals hourly rejects a bad date`(date: String) async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v4/version-signals-hourly/\(date)/\(TestEnvironment.testPassword)") { res async in
+            try await app.testing().test(.GET, "api/v4/version-signals-hourly/\(date)", headers: .admin) { res async in
                 #expect(res.status == .badRequest)
             }
         }
@@ -145,7 +145,7 @@ struct VersionAndNavigationAnalyticsTests {
 
     @Test func `Version signals hourly is empty for a day without signals`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v4/version-signals-hourly/2026-10-01/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/version-signals-hourly/2026-10-01", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let response = try res.content.decode(VersionSignalsHourlyResponse.self)
                 #expect(response.hours.count == 24)
@@ -166,7 +166,7 @@ struct VersionAndNavigationAnalyticsTests {
             try await signal("d", version: "13.6", at: "\(utcDay(3))T00:00:00.000Z", on: app)
             try await signal("e", version: "13.5", at: "\(utcDay(4))T23:59:59.999Z", on: app)
 
-            try await app.testing().test(.GET, "api/v4/version-adoption-daily/3/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/version-adoption-daily/3", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let json = try #require(try self.jsonObject(res) as? [String: Any])
                 #expect(Set(json.keys) == ["days", "data"])
@@ -185,7 +185,7 @@ struct VersionAndNavigationAnalyticsTests {
     @Test(arguments: ["0", "366", "-1", "week", "3%20days"])
     func `Version adoption daily rejects bad days`(days: String) async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v4/version-adoption-daily/\(days)/\(TestEnvironment.testPassword)") { res async in
+            try await app.testing().test(.GET, "api/v4/version-adoption-daily/\(days)", headers: .admin) { res async in
                 #expect(res.status == .badRequest)
             }
         }
@@ -193,7 +193,7 @@ struct VersionAndNavigationAnalyticsTests {
 
     @Test func `Version adoption daily accepts up to 365 days`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v4/version-adoption-daily/365/\(TestEnvironment.testPassword)") { res async in
+            try await app.testing().test(.GET, "api/v4/version-adoption-daily/365", headers: .admin) { res async in
                 #expect(res.status == .ok)
             }
         }
@@ -210,7 +210,7 @@ struct VersionAndNavigationAnalyticsTests {
             try await signal("d", version: "13.7", at: "\(utcDay(0))T00:33:00.000Z", on: app)
             try await signal("e", version: "13.6", at: "\(utcDay(1))T23:59:59.999Z", on: app)
 
-            try await app.testing().test(.GET, "api/v4/version-distribution/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/version-distribution", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let json = try #require(try self.jsonObject(res) as? [String: Any])
                 #expect(Set(json.keys) == ["date", "versions", "totalUsers"])
@@ -226,7 +226,7 @@ struct VersionAndNavigationAnalyticsTests {
 
     @Test func `Version distribution is empty without signals today`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v4/version-distribution/\(TestEnvironment.testPassword)") { res async throws in
+            try await app.testing().test(.GET, "api/v4/version-distribution", headers: .admin) { res async throws in
                 #expect(res.status == .ok)
                 let response = try res.content.decode(VersionDistributionResponse.self)
                 #expect(response.date == self.utcDay(0))
@@ -239,14 +239,14 @@ struct VersionAndNavigationAnalyticsTests {
     // MARK: - Passwords
 
     @Test(arguments: [
-        "api/v3/navigation-analytics/wrong",
-        "api/v4/version-signals-hourly/2026-10-01/wrong",
-        "api/v4/version-adoption-daily/7/wrong",
-        "api/v4/version-distribution/wrong"
+        "api/v3/navigation-analytics",
+        "api/v4/version-signals-hourly/2026-10-01",
+        "api/v4/version-adoption-daily/7",
+        "api/v4/version-distribution"
     ])
     func `Every route rejects a wrong password`(path: String) async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, path) { res async in
+            try await app.testing().test(.GET, path, headers: .bearer("wrong")) { res async in
                 #expect(res.status == .forbidden)
             }
         }

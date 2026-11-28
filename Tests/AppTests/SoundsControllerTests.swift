@@ -32,7 +32,7 @@ struct SoundsControllerTests {
     @Test func `Create sound with wrong password is forbidden`() async throws {
         try await withTestApp { app in
             let payload = Self.samplePayload()
-            try await app.testing().test(.POST, "api/v3/create-sound/wrong-password", beforeRequest: { req async throws in
+            try await app.testing().test(.POST, "api/v3/create-sound", headers: .bearer("wrong-password"), beforeRequest: { req async throws in
                 try req.content.encode(payload)
             }, afterResponse: { res async in
                 #expect(res.status == .forbidden)
@@ -45,7 +45,7 @@ struct SoundsControllerTests {
             let payload = Self.samplePayload()
             var createdId = ""
 
-            try await app.testing().test(.POST, "api/v3/create-sound/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+            try await app.testing().test(.POST, "api/v3/create-sound", headers: .admin, beforeRequest: { req async throws in
                 try req.content.encode(payload)
             }, afterResponse: { res async throws in
                 #expect(res.status == .created)
@@ -61,7 +61,7 @@ struct SoundsControllerTests {
                 #expect(sound.title == payload.title)
             })
 
-            try await app.testing().test(.DELETE, "api/v3/sound/\(createdId)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/sound/\(createdId)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
 
@@ -78,7 +78,7 @@ struct SoundsControllerTests {
         try await withTestApp { app in
             let createdId = try await createSound(on: app)
 
-            try await app.testing().test(.DELETE, "api/v3/sound/\(createdId)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/sound/\(createdId)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
 
@@ -97,11 +97,11 @@ struct SoundsControllerTests {
             createdEvent.visible = true
             try await createdEvent.save(on: app.db)
 
-            try await app.testing().test(.DELETE, "api/v3/sound/\(createdId)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/sound/\(createdId)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
             // Deleting again (to re-send the deletion) still works on hidden content.
-            try await app.testing().test(.DELETE, "api/v3/sound/\(createdId)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/sound/\(createdId)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
 
@@ -182,7 +182,7 @@ struct SoundsControllerTests {
 
     @Test func `Delete sound with an invalid id is a bad request`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.DELETE, "api/v3/sound/not-a-uuid/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.DELETE, "api/v3/sound/not-a-uuid", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .badRequest)
             })
         }
@@ -211,7 +211,7 @@ struct SoundsControllerTests {
 
     private func createSound(on app: Application) async throws -> String {
         var createdId = ""
-        try await app.testing().test(.POST, "api/v3/create-sound/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+        try await app.testing().test(.POST, "api/v3/create-sound", headers: .admin, beforeRequest: { req async throws in
             try req.content.encode(Self.samplePayload())
         }, afterResponse: { res async throws in
             #expect(res.status == .created)

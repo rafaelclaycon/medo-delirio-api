@@ -115,7 +115,7 @@ struct UpdateEventsControllerTests {
             let event = try await createEvent(dateTime: "2026-10-01T10:00:00.000Z", on: app)
             let id = try #require(event.id)
 
-            try await app.testing().test(.PUT, "api/v3/change-update-visibility/\(id.uuidString)/0/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.PUT, "api/v3/change-update-visibility/\(id.uuidString)/0", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
 
@@ -132,7 +132,7 @@ struct UpdateEventsControllerTests {
             let id = try #require(event.id)
             let before = Date().iso8601withFractionalSeconds
 
-            try await app.testing().test(.PUT, "api/v3/change-update-visibility/\(id.uuidString)/1/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.PUT, "api/v3/change-update-visibility/\(id.uuidString)/1", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
 
@@ -147,17 +147,18 @@ struct UpdateEventsControllerTests {
             let event = try await createEvent(dateTime: "2026-10-01T10:00:00.000Z", on: app)
             let id = try #require(event.id).uuidString
 
-            let cases: [(path: String, status: HTTPStatus)] = [
-                ("\(id)/0/wrong", .forbidden),
-                ("\(id)/2/\(TestEnvironment.testPassword)", .badRequest),
-                ("not-a-uuid/0/\(TestEnvironment.testPassword)", .badRequest),
+            let right = TestEnvironment.testPassword
+            let cases: [(path: String, password: String, status: HTTPStatus)] = [
+                ("\(id)/0", "wrong", .forbidden),
+                ("\(id)/2", right, .badRequest),
+                ("not-a-uuid/0", right, .badRequest),
                 // The id is checked before the password.
-                ("not-a-uuid/0/wrong", .badRequest),
-                ("\(UUID().uuidString)/0/\(TestEnvironment.testPassword)", .notFound),
-                ("\(id.lowercased())/0/\(TestEnvironment.testPassword)", .ok),
+                ("not-a-uuid/0", "wrong", .badRequest),
+                ("\(UUID().uuidString)/0", right, .notFound),
+                ("\(id.lowercased())/0", right, .ok),
             ]
-            for (path, status) in cases {
-                try await app.testing().test(.PUT, "api/v3/change-update-visibility/\(path)", afterResponse: { res async in
+            for (path, password, status) in cases {
+                try await app.testing().test(.PUT, "api/v3/change-update-visibility/\(path)", headers: .bearer(password), afterResponse: { res async in
                     #expect(res.status == status, "\(path)")
                 })
             }
@@ -180,7 +181,7 @@ struct UpdateEventsControllerTests {
             let content = try await createContent(contentType: .sound, on: app)
             let id = try #require(content.id)
 
-            try await app.testing().test(.PUT, "api/v3/update-content/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v3/update-content", headers: .admin, beforeRequest: { req async throws in
                 req.headers.contentType = .json
                 req.body = ByteBuffer(string: self.updateContentBody(id: id, contentType: 1))
             }, afterResponse: { res async in
@@ -212,7 +213,7 @@ struct UpdateEventsControllerTests {
 
     @Test func `Update content is not found for unknown content`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.PUT, "api/v3/update-content/\(TestEnvironment.testPassword)", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v3/update-content", headers: .admin, beforeRequest: { req async throws in
                 req.headers.contentType = .json
                 req.body = ByteBuffer(string: self.updateContentBody(id: UUID(), contentType: 0))
             }, afterResponse: { res async in
@@ -228,7 +229,7 @@ struct UpdateEventsControllerTests {
             let content = try await createContent(on: app)
             let id = try #require(content.id)
 
-            try await app.testing().test(.PUT, "api/v3/update-content/wrong", beforeRequest: { req async throws in
+            try await app.testing().test(.PUT, "api/v3/update-content", headers: .bearer("wrong"), beforeRequest: { req async throws in
                 req.headers.contentType = .json
                 req.body = ByteBuffer(string: self.updateContentBody(id: id, contentType: 0))
             }, afterResponse: { res async in
@@ -244,7 +245,7 @@ struct UpdateEventsControllerTests {
     @Test(arguments: [("sound", MediaType.sound), ("author", .author), ("song", .song), ("musicGenre", .musicGenre)])
     func `Update content file records a file updated event`(type: String, mediaType: MediaType) async throws {
         try await withTestApp { app in
-            try await app.testing().test(.POST, "api/v3/update-content-file/\(type)/ANY-ID-\(type)/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.POST, "api/v3/update-content-file/\(type)/ANY-ID-\(type)", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .ok)
             })
             let event = try await UpdateEvent.query(on: app.db).filter(\.$contentId == "ANY-ID-\(type)").first()
@@ -256,10 +257,10 @@ struct UpdateEventsControllerTests {
 
     @Test func `Update content file validates its parameters`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.POST, "api/v3/update-content-file/video/ANY-ID/\(TestEnvironment.testPassword)", afterResponse: { res async in
+            try await app.testing().test(.POST, "api/v3/update-content-file/video/ANY-ID", headers: .admin, afterResponse: { res async in
                 #expect(res.status == .badRequest)
             })
-            try await app.testing().test(.POST, "api/v3/update-content-file/sound/ANY-ID/wrong", afterResponse: { res async in
+            try await app.testing().test(.POST, "api/v3/update-content-file/sound/ANY-ID", headers: .bearer("wrong"), afterResponse: { res async in
                 #expect(res.status == .forbidden)
             })
             let eventCount = try await UpdateEvent.query(on: app.db).count()

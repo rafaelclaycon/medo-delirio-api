@@ -56,7 +56,7 @@ extension DonorsController: RouteCollection {
 
         v3.get("donor-names", use: getDonorNamesHandlerV3)
         v3.get("display-recurring-donation-banner", use: getDisplayRecurringDonationBannerHandlerV3)
-        v3.admin(.POST, "set-donor-names", ":password", use: postSetDonorNamesHandlerV3)
+        v3.post("set-donor-names", use: postSetDonorNamesHandlerV3)
         v3.post("display-recurring-donation-banner", use: postSetDisplayRecurringDonationBannerHandlerV3)
     }
 }

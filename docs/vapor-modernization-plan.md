@@ -14,7 +14,7 @@ Already modern before this plan started: async `@main` entrypoint using `Applica
 | 2 | Background jobs: async RSS fetch, cancellable `Task` loops | ✅ Done, observed in production Oct 26 – Nov 1 |
 | 3 | Convert the remaining `EventLoopFuture` handlers to `async`/`await` | ✅ Done in code Nov 1–2; production check pending for the last batches |
 | 4 | Optional cleanups: `RouteCollection`, Swift Testing, explicit JWTKit dependency, package layout | ✅ Done in code Nov 2–6 |
-| 5 | Move admin passwords out of URL paths (breaking API change) | 🚧 Steps 1 (API) and 2 (MedoHelper) done in code Nov 13; deploy the API first |
+| 5 | Move admin passwords out of URL paths (breaking API change) | ✅ Header-only in code Nov 28; password rotation pending |
 
 ---
 
@@ -221,7 +221,11 @@ None of these change behaviour. Do them when convenient.
    - **Order matters:** MedoHelper and its widget call production, so ship this only after step 1 is live. Against an older API, every admin call gets a 404.
    - MedoHelper's own tests didn't run. They were already broken before this change: the test target's deployment target is macOS 15.0 against the app's 26.6, and `ReactionsCRUDViewModelTests` uses members the view model no longer has.
    - Still to do by hand: update your curl notes for the 20 manual routes (`-H "Authorization: Bearer $PW"`). For `replace-device-model-name`, use `?oldName=…&newName=…`.
-3. **Watch the logs.** Run `sudo bash scripts/count-password-path-calls.sh` on the server. For each nginx log (`access.log` is today, `.1` yesterday, then the gzipped older days), it counts the requests that still have a password in the path, then lists them by route. It prints route patterns only, never a password. Go on to step 4 once `access.log` and `access.log.1` show 0 for a few days.
-4. **Server, breaking.** Remove the `:password` variants, then rotate all 7 passwords: the old ones are in up to two weeks of rotated nginx logs, and in shell history.
+3. **Watch the logs.** ✅ Done Nov 14–28. A script (`scripts/count-password-path-calls.sh`, removed in step 4) counted the nginx requests that still had a password in the path, listing route patterns only, never a password. The last old-style call was the iPhone widget's `widget-summary`, at Nov 14 14:47 UTC, a minute before its update. After that, 0 for the 14 days of logs nginx keeps.
+4. **Server, breaking.** ✅ Done in code Nov 28.
+   - The 72 `…/:password` routes are gone. `req.adminPassword` reads only the `Authorization: Bearer` token, and the `admin(...)` helper is removed, so the routes are registered like any other.
+   - `replace-device-model-name` keeps the query form (`?oldName=…&newName=…`) that has been live since step 1.
+   - Tests: about 130 test calls moved to `headers: .admin` or `.bearer("wrong")`. `AdminPasswordTests` keeps an explicit list of the 73 admin routes (the 72, plus `content-file`). It checks that each is served, rejects a missing or wrong password, accepts the right one, and gets a 404 on the old URL with the password in the path. The route snapshot is down to 146 routes.
+   - **Still to do: rotate all 7 passwords.** The current ones sat in nginx logs until Nov 14, and they're still in shell history and any old curl notes. Change them in the server's `.env` and in MedoHelper's `Secrets.xcconfig` together, then restart the service and rebuild MedoHelper (app and widget, Mac and iPhone).
 
 Each server step deploys alone, not together with any other change.

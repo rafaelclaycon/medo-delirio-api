@@ -39,10 +39,10 @@ struct UniqueUsersTests {
 
     @Test func `Route needs the password`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "api/v4/unique-users/wrong") { res async in
+            try await app.testing().test(.GET, "api/v4/unique-users", headers: .bearer("wrong")) { res async in
                 #expect(res.status == .forbidden)
             }
-            try await app.testing().test(.GET, "api/v4/unique-users/\(TestEnvironment.testPassword)") { res async in
+            try await app.testing().test(.GET, "api/v4/unique-users", headers: .admin) { res async in
                 #expect(res.status == .ok)
             }
         }

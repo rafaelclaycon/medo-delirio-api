@@ -39,3 +39,15 @@ func withTestApp<T>(_ test: (Application) async throws -> T) async throws -> T {
     TestEnvironment.configurePasswords()
     return try await withApp(configure: configure, test)
 }
+
+extension HTTPHeaders {
+    /// `Authorization: Bearer <password>`, the way admin routes take their password.
+    static func bearer(_ password: String) -> HTTPHeaders {
+        var headers = HTTPHeaders()
+        headers.bearerAuthorization = BearerAuthorization(token: password)
+        return headers
+    }
+
+    /// The right admin password, as every admin route expects it in tests.
+    static var admin: HTTPHeaders { bearer(TestEnvironment.testPassword) }
+}

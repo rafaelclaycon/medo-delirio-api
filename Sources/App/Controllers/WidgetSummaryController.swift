@@ -172,6 +172,6 @@ extension WidgetSummaryController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let v4 = routes.grouped("api", "v4")
 
-        v4.admin(.GET, "widget-summary", ":password", use: getWidgetSummaryHandlerV4)
+        v4.get("widget-summary", use: getWidgetSummaryHandlerV4)
     }
 }

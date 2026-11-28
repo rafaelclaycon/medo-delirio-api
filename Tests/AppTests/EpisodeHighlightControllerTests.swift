@@ -6,7 +6,6 @@ import Foundation
 struct EpisodeHighlightControllerTests {
 
     private let path = "api/v4/episode-highlight"
-    private var protectedPath: String { "\(path)/\(TestEnvironment.testPassword)" }
 
     @Test func `With nothing set returns not found`() async throws {
         try await withTestApp { app in
@@ -32,7 +31,7 @@ struct EpisodeHighlightControllerTests {
 
     @Test func `Missing label comes back empty`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.POST, protectedPath, beforeRequest: { req async throws in
+            try await app.testing().test(.POST, path, headers: .admin, beforeRequest: { req async throws in
                 try req.content.encode(["episodeId": "ep-123", "style": "lulaWin"])
             }) { res async in
                 #expect(res.status == .ok)
@@ -62,7 +61,7 @@ struct EpisodeHighlightControllerTests {
 
     @Test func `Wrong password is forbidden`() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.POST, "\(path)/wrong", beforeRequest: { req async throws in
+            try await app.testing().test(.POST, path, headers: .bearer("wrong"), beforeRequest: { req async throws in
                 try req.content.encode(EpisodeHighlight(episodeId: "ep-123", style: "lulaWin", label: "Lula eleito"))
             }) { res async in
                 #expect(res.status == .forbidden)
@@ -91,7 +90,7 @@ struct EpisodeHighlightControllerTests {
             try await set(EpisodeHighlight(episodeId: "ep-123", style: "lulaWin", label: "Lula eleito"), on: app) { res async in
                 #expect(res.status == .ok)
             }
-            try await app.testing().test(.DELETE, protectedPath) { res async in
+            try await app.testing().test(.DELETE, path, headers: .admin) { res async in
                 #expect(res.status == .noContent)
             }
             try await app.testing().test(.GET, path) { res async in
@@ -107,7 +106,7 @@ struct EpisodeHighlightControllerTests {
         on app: Application,
         afterResponse: @escaping (TestingHTTPResponse) async throws -> Void
     ) async throws {
-        try await app.testing().test(.POST, protectedPath, beforeRequest: { req async throws in
+        try await app.testing().test(.POST, path, headers: .admin, beforeRequest: { req async throws in
             try req.content.encode(highlight)
         }, afterResponse: afterResponse)
     }

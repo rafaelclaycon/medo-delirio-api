@@ -11,16 +11,15 @@ import SQLKit
 
 struct HousekeepingController {
 
-    /// The names come from the path (`…/:password/:oldName/:newName`) or, on the header
-    /// route, from the query (`?oldName=…&newName=…`).
+    /// `POST /api/v4/replace-device-model-name?oldName=…&newName=…`
     func postReplaceDeviceModelNameHandlerV4(req: Request) async throws -> HTTPStatus {
         guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
             throw Abort(.forbidden)
         }
-        guard let oldName = req.parameters.get("oldName") ?? req.query[String.self, at: "oldName"] else {
+        guard let oldName = req.query[String.self, at: "oldName"] else {
             throw Abort(.badRequest)
         }
-        guard let newName = req.parameters.get("newName") ?? req.query[String.self, at: "newName"] else {
+        guard let newName = req.query[String.self, at: "newName"] else {
             throw Abort(.badRequest)
         }
 
@@ -91,10 +90,7 @@ extension HousekeepingController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let v4 = routes.grouped("api", "v4")
 
-        // Not `admin(...)`: the router can't hold `:oldName` where this path has `:password`,
-        // so the header route takes the names in the query instead.
-        v4.post("replace-device-model-name", ":password", ":oldName", ":newName", use: postReplaceDeviceModelNameHandlerV4)
         v4.post("replace-device-model-name", use: postReplaceDeviceModelNameHandlerV4)
-        v4.admin(.POST, "repair-share-count-stat-content-types", ":password", use: postRepairShareCountStatContentTypesHandlerV4)
+        v4.post("repair-share-count-stat-content-types", use: postRepairShareCountStatContentTypesHandlerV4)
     }
 }
