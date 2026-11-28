@@ -201,6 +201,7 @@ struct RoutesTests {
         "POST /api/v4/add-sounds-to-reaction/:password → HTTPResponseStatus",
         "POST /api/v4/anniversary-banner → HTTPResponseStatus",
         "POST /api/v4/anniversary-banner/:password → HTTPResponseStatus",
+        "POST /api/v4/content-file/:type/:id → HTTPResponseStatus",
         "POST /api/v4/create-reaction → HTTPResponseStatus",
         "POST /api/v4/create-reaction/:password → HTTPResponseStatus",
         "POST /api/v4/dynamic-banner → HTTPResponseStatus",
