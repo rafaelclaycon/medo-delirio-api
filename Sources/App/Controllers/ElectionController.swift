@@ -189,12 +189,14 @@ struct ElectionController {
 
 extension ElectionController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
-        let v4 = routes.grouped("api", "v4")
+        // Off between elections (Nov 2026). Uncomment to bring them back, and set
+        // ELECTION_PASSWORD in .env first: the admin routes read it on their first request.
+        // let v4 = routes.grouped("api", "v4")
 
-        v4.get("election", "live", use: getLiveHandlerV4)
-        v4.get("election", "status", use: getStatusHandlerV4)
-        v4.post("election", "settings", use: postSettingsHandlerV4)
-        v4.get("election", "channels", use: getChannelsHandlerV4)
-        v4.post("election", "channels", use: postChannelsHandlerV4)
+        // v4.get("election", "live", use: getLiveHandlerV4)
+        // v4.get("election", "status", use: getStatusHandlerV4)
+        // v4.post("election", "settings", use: postSettingsHandlerV4)
+        // v4.get("election", "channels", use: getChannelsHandlerV4)
+        // v4.post("election", "channels", use: postChannelsHandlerV4)
     }
 }
