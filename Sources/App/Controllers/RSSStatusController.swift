@@ -15,7 +15,7 @@ struct RSSStatusController {
     }
 
     func getRSSStatusHandlerV4(req: Request) async throws -> RSSStatusResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.sendNotificationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.sendNotificationPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -46,7 +46,7 @@ struct RSSStatusController {
     }
 
     func postTestNewEpisodePushHandlerV4(req: Request) async throws -> TestPushResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.sendNotificationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.sendNotificationPassword) else {
             throw Abort(.forbidden)
         }
 

@@ -62,7 +62,7 @@ struct ReactionsController {
 extension ReactionsController {
 
     func postCreateReactionHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.reactionsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.reactionsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -76,7 +76,7 @@ extension ReactionsController {
     }
 
     func postAddSoundsToReactionHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.reactionsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.reactionsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -97,7 +97,7 @@ extension ReactionsController {
 extension ReactionsController {
 
     func putUpdateReactionHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.reactionsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.reactionsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -124,7 +124,7 @@ extension ReactionsController {
 extension ReactionsController {
 
     func deleteAllReactionsHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.reactionsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.reactionsPassword) else {
             throw Abort(.forbidden)
         }
         do {
@@ -138,7 +138,7 @@ extension ReactionsController {
 
     /// Deletes all sounds for all Reactions.
     func deleteAllReactionSoundsHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.reactionsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.reactionsPassword) else {
             throw Abort(.forbidden)
         }
         do {
@@ -152,7 +152,7 @@ extension ReactionsController {
 
     /// Deletes all sounds for a specific Reaction.
     func deleteReactionSoundsHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.reactionsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.reactionsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -170,7 +170,7 @@ extension ReactionsController {
     }
 
     func deleteReactionHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.reactionsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.reactionsPassword) else {
             throw Abort(.forbidden)
         }
         guard

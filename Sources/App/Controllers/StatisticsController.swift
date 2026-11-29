@@ -291,7 +291,7 @@ struct StatisticsController {
     }
 
     func getActiveUsersCountFromHandlerV3(req: Request) async throws -> ActiveUsersResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
         guard let date = req.parameters.get("date") else {
@@ -312,7 +312,7 @@ struct StatisticsController {
     }
 
     func getSessionsCountFromHandlerV3(req: Request) async throws -> SessionsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
         guard let date = req.parameters.get("date") else {
@@ -333,7 +333,7 @@ struct StatisticsController {
     }
 
     func getActiveUsersDailyLast30DaysHandlerV3(req: Request) async throws -> [DailyActiveUsersResponse] {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -385,7 +385,7 @@ struct StatisticsController {
     ///
     /// Like `active-users-count-from`: every signal counts.
     func getUniqueUsersHandlerV4(req: Request) async throws -> UniqueUsersResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
         guard let sqlite = req.db as? SQLiteDatabase else {
@@ -416,7 +416,7 @@ struct StatisticsController {
     }
 
     func getDeviceAnalyticsHandlerV3(req: Request) async throws -> DeviceAnalyticsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -557,7 +557,7 @@ struct StatisticsController {
         guard let modelName = req.parameters.get("modelName") else {
             throw Abort(.internalServerError)
         }
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -590,7 +590,7 @@ struct StatisticsController {
     }
 
     func getAllDeviceModelNamesHandlerV3(req: Request) async throws -> [String] {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -613,7 +613,7 @@ struct StatisticsController {
         guard let majorVersion = req.parameters.get("majorVersion") else {
             throw Abort(.internalServerError)
         }
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -646,7 +646,7 @@ struct StatisticsController {
     }
 
     func getAllIOSVersionsHandlerV3(req: Request) async throws -> [String] {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -669,7 +669,7 @@ struct StatisticsController {
         guard let majorVersion = req.parameters.get("majorVersion") else {
             throw Abort(.internalServerError)
         }
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -741,7 +741,7 @@ struct StatisticsController {
     }
 
     func getNavigationAnalyticsHandlerV3(req: Request) async throws -> NavigationAnalyticsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -833,7 +833,7 @@ struct StatisticsController {
 extension StatisticsController {
 
     func getWeeklyHighlightsStatsHandlerV4(req: Request) async throws -> WeeklyHighlightsStatsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -1052,7 +1052,7 @@ extension StatisticsController {
     /// Route 1: Hourly Version Data for a Day
     /// GET /api/v4/version-signals-hourly/:date
     func getVersionSignalsHourlyHandlerV4(req: Request) async throws -> VersionSignalsHourlyResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
         guard let date = req.parameters.get("date") else {
@@ -1147,7 +1147,7 @@ extension StatisticsController {
     /// Route 2: Daily Version Trend (last N days)
     /// GET /api/v4/version-adoption-daily/:days
     func getVersionAdoptionDailyHandlerV4(req: Request) async throws -> VersionAdoptionDailyResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
         guard let daysString = req.parameters.get("days"), let days = Int(daysString) else {
@@ -1195,7 +1195,7 @@ extension StatisticsController {
     /// Route 3: Current Version Distribution
     /// GET /api/v4/version-distribution
     func getVersionDistributionHandlerV4(req: Request) async throws -> VersionDistributionResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -1247,7 +1247,7 @@ extension StatisticsController {
     // MARK: - Episode Analytics
 
     func getEpisodeAnalyticsHandlerV4(req: Request) async throws -> EpisodeAnalyticsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -1323,7 +1323,7 @@ extension StatisticsController {
     }
 
     func getShareClipAnalyticsHandlerV4(req: Request) async throws -> ShareClipAnalyticsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -1405,7 +1405,7 @@ extension StatisticsController {
     }
 
     func getChaptersUsageAnalyticsHandlerV4(req: Request) async throws -> ChaptersUsageAnalyticsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -1671,7 +1671,7 @@ extension StatisticsController {
 extension StatisticsController {
 
     func getFolderResearchAnalyticsHandlerV4(req: Request) async throws -> FolderResearchAnalyticsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -1863,7 +1863,7 @@ extension StatisticsController {
     /// that have reported a pairing status count toward the percentage; see
     /// `WatchPairingRateResponse` for the field semantics.
     func getWatchPairingRateHandlerV4(req: Request) async throws -> WatchPairingRateResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -1943,7 +1943,7 @@ extension StatisticsController {
     /// Usage of the election Live Activity. `?since=` takes an ISO 8601 date (with or
     /// without fractional seconds) and defaults to 24 hours ago.
     func getElectionLiveAnalyticsHandlerV4(req: Request) async throws -> ElectionLiveAnalyticsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -2096,7 +2096,7 @@ extension StatisticsController {
     /// take ISO 8601 dates (default: the last 24 hours, at most 48), and `?bucketMinutes=`
     /// one of 5, 10, 15, 30 or 60 (default 10).
     func getElectionLiveSeriesHandlerV4(req: Request) async throws -> ElectionLiveSeriesResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -2196,7 +2196,7 @@ extension StatisticsController {
     /// features tab in MedoHelper. `?days=N` (default 30, at most 365) sets the window in UTC
     /// days, today included.
     func getGamesAnalyticsHandlerV4(req: Request) async throws -> GamesAnalyticsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -2292,7 +2292,7 @@ extension StatisticsController {
     /// How the Retrospectiva 2026 is doing, from its banner to the share taps, with what the
     /// 2025 one can be compared on. Covers every event since the feature shipped.
     func getRetro2026AnalyticsHandlerV4(req: Request) async throws -> Retro2026AnalyticsResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
         guard let sqlite = req.db as? SQLiteDatabase else {

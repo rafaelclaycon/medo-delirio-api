@@ -21,7 +21,7 @@ struct DynamicBannerController {
     }
 
     func postSetBannerDataHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.dynamicBannerPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.dynamicBannerPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -34,7 +34,7 @@ struct DynamicBannerController {
     }
 
     func postSetAnniversaryBannerDataHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.dynamicBannerPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.dynamicBannerPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -47,7 +47,7 @@ struct DynamicBannerController {
     }
 
     func postSetPromoBannerDataHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.dynamicBannerPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.dynamicBannerPassword) else {
             throw Abort(.forbidden)
         }
 

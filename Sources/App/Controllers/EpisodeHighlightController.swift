@@ -83,7 +83,7 @@ struct EpisodeHighlightController {
     }
 
     private func checkPassword(_ req: Request) throws {
-        guard req.adminPassword == ReleaseConfigs.Passwords.dynamicBannerPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.dynamicBannerPassword) else {
             throw Abort(.forbidden)
         }
     }

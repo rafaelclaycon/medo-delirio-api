@@ -13,7 +13,7 @@ struct HousekeepingController {
 
     /// `POST /api/v4/replace-device-model-name?oldName=…&newName=…`
     func postReplaceDeviceModelNameHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
         guard let oldName = req.query[String.self, at: "oldName"] else {
@@ -39,7 +39,7 @@ struct HousekeepingController {
 
     /// Idempotent repair: align `ShareCountStat.contentType` with `MedoContent` while preserving regular vs video shares.
     func postRepairShareCountStatContentTypesHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
         guard let sql = req.db as? SQLDatabase else {

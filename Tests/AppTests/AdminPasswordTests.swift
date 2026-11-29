@@ -142,6 +142,17 @@ struct AdminPasswordTests {
         }
     }
 
+    /// The comparison hashes both sides, so a prefix, an extension or a one-letter
+    /// difference must still fail.
+    @Test(arguments: ["test-passwor", "test-password!", "Test-password", "test-passwore"])
+    func `A near miss is rejected`(password: String) async throws {
+        try await withTestApp { app in
+            try await app.testing().test(.GET, "api/v4/unique-users", headers: .bearer(password)) { res async in
+                #expect(res.status == .forbidden)
+            }
+        }
+    }
+
     @Test(arguments: adminRoutes)
     func `The right password in the header is accepted`(route: AdminRoute) async throws {
         try await withTestApp { app in

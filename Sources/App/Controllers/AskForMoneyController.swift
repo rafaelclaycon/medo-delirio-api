@@ -48,7 +48,7 @@ struct AskForMoneyController {
     }
 
     func postMoneyInfoHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.setDonorNamesPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.setDonorNamesPassword) else {
             throw Abort(.forbidden)
         }
 

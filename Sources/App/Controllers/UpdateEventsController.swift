@@ -55,7 +55,7 @@ struct UpdateEventsController {
             throw Abort(.badRequest, reason: "Invalid UUID format")
         }
 
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -76,7 +76,7 @@ struct UpdateEventsController {
     }
     
     func putUpdateContentHandlerV3(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -108,7 +108,7 @@ struct UpdateEventsController {
     }
     
     func postUpdateContentFileHandlerV3(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 

@@ -18,7 +18,7 @@ struct ContentFilesController {
     /// content's id, never after anything the client sends, and replaces any file
     /// already there, which is how a file gets replaced.
     func postContentFileHandlerV4(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 

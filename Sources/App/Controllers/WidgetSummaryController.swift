@@ -62,7 +62,7 @@ struct WidgetSummaryController {
     }
 
     func getWidgetSummaryHandlerV4(req: Request) async throws -> WidgetSummaryResponse {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
         guard let sqlite = req.db as? SQLiteDatabase else {

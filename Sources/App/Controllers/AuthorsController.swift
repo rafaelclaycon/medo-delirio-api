@@ -11,7 +11,7 @@ import Fluent
 struct AuthorsController {
 
     func postImportAuthorsHandlerV3(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -26,7 +26,7 @@ struct AuthorsController {
     }
     
     func postCreateAuthorHandlerV3(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -53,7 +53,7 @@ struct AuthorsController {
     }
 
     func putUpdateAuthorHandlerV3(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -118,7 +118,7 @@ struct AuthorsController {
     }
     
     func deleteAuthorHandlerV3(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 

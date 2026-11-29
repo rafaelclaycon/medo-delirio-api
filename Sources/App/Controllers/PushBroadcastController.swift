@@ -97,7 +97,7 @@ struct PushBroadcastController {
     // MARK: - Helpers
 
     private func checkPassword(_ req: Request) throws {
-        guard req.adminPassword == ReleaseConfigs.Passwords.sendNotificationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.sendNotificationPassword) else {
             throw Abort(.forbidden)
         }
     }

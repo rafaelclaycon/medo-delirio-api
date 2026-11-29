@@ -27,7 +27,7 @@ struct NotificationsController {
     
     /// Sends this week's highlights right away, ignoring the once-a-day guard.
     func postTestWeeklyHighlightsPushHandlerV4(req: Request) async throws -> WeeklyHighlightsSendResult {
-        guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
         }
         let service = WeeklyHighlightsService(app: req.application)

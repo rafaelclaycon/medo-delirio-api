@@ -179,7 +179,7 @@ struct ElectionController {
     }
 
     private func checkPassword(_ req: Request) throws {
-        guard req.adminPassword == ReleaseConfigs.Passwords.electionPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.electionPassword) else {
             throw Abort(.forbidden)
         }
     }

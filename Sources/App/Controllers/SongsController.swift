@@ -11,7 +11,7 @@ import Fluent
 struct SongsController {
     
     func postImportSongsHandlerV3(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -26,7 +26,7 @@ struct SongsController {
     }
 
     func postCreateSongHandlerV3(req: Request) async throws -> Response {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 
@@ -97,7 +97,7 @@ struct SongsController {
     }
 
     func deleteSongHandlerV3(req: Request) async throws -> HTTPStatus {
-        guard req.adminPassword == ReleaseConfigs.Passwords.assetOperationPassword else {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
         }
 
