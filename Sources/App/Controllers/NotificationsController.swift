@@ -6,7 +6,6 @@
 //
 
 import Vapor
-import APNS
 
 struct NotificationsController {
     
@@ -26,33 +25,6 @@ struct NotificationsController {
         }
     }
     
-    func postSendPushNotificationHandlerV1(req: Request) async throws -> HTTPStatus {
-        let notif = try req.content.decode(PushNotification.self)
-
-        guard let password = notif.password, password == ReleaseConfigs.Passwords.sendNotificationPassword else {
-            throw Abort(.unauthorized)
-        }
-
-        let devices = try await PushDevice.query(on: req.db).all()
-        for device in devices {
-            guard let token = device.pushToken, !token.isEmpty else {
-                continue
-            }
-            do {
-                try await req.application.apns.send(.init(title: notif.title, body: notif.description), to: token).get()
-            } catch {
-                if PushTokenErrors.isInvalidToken(error) {
-                    try? await device.delete(on: req.db)
-                    req.logger.info("Deleted invalid push token for device \(device.installId)")
-                } else {
-                    req.logger.error("Failed to send push to \(device.installId): \(error)")
-                }
-            }
-            try await Task.sleep(nanoseconds: 500_000_000)
-        }
-        return .ok
-    }
-
     /// Sends this week's highlights right away, ignoring the once-a-day guard.
     func postTestWeeklyHighlightsPushHandlerV4(req: Request) async throws -> WeeklyHighlightsSendResult {
         guard req.adminPassword == ReleaseConfigs.Passwords.analyticsPassword else {
@@ -175,7 +147,6 @@ extension NotificationsController: RouteCollection {
         let v4 = routes.grouped("api", "v4")
 
         v1.post("push-device", use: postPushDeviceHandlerV1)
-        v1.post("send-push-notification", use: postSendPushNotificationHandlerV1)
         v4.post("subscribe-channel", use: postSubscribeChannelHandlerV4)
         v4.post("unsubscribe-channel", use: postUnsubscribeChannelHandlerV4)
         v4.get("device-channels", ":installId", use: getDeviceChannelsHandlerV4)

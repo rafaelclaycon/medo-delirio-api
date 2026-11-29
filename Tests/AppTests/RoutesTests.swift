@@ -123,7 +123,6 @@ struct RoutesTests {
         "POST /api/v1/client-device-info → ClientDeviceInfo",
         "POST /api/v1/display-ask-for-money-view → String",
         "POST /api/v1/push-device → PushDevice",
-        "POST /api/v1/send-push-notification → HTTPResponseStatus",
         "POST /api/v1/share-count-stat → ShareCountStat",
         "POST /api/v1/shared-to-bundle-id → ShareBundleIdLog",
         "POST /api/v1/still-alive-signal → HTTPResponseStatus",
