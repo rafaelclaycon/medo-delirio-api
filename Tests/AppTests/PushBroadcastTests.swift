@@ -146,12 +146,12 @@ struct PushBroadcastTests {
     @Test func `Broadcast routes need the password`() async throws {
         try await withTestApp { app in
             try await app.testing().test(.GET, "api/v4/push-broadcasts", headers: .bearer("wrong")) { res async in
-                #expect(res.status == .unauthorized)
+                #expect(res.status == .forbidden)
             }
             try await app.testing().test(.POST, "api/v4/push-broadcasts", headers: .bearer("wrong"), beforeRequest: { req in
                 try req.content.encode(PushBroadcastRequest(title: "Oi", body: "Tchau"))
             }) { res async in
-                #expect(res.status == .unauthorized)
+                #expect(res.status == .forbidden)
             }
         }
     }

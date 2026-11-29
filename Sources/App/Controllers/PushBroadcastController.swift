@@ -98,7 +98,7 @@ struct PushBroadcastController {
 
     private func checkPassword(_ req: Request) throws {
         guard req.adminPassword == ReleaseConfigs.Passwords.sendNotificationPassword else {
-            throw Abort(.unauthorized)
+            throw Abort(.forbidden)
         }
     }
 

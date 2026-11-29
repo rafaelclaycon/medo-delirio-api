@@ -127,19 +127,18 @@ struct AdminPasswordTests {
         }
     }
 
+    /// Every admin route answers a missing or wrong password with 403. Push broadcasts and
+    /// rss-status answered 401 until Nov 2026.
     @Test(arguments: adminRoutes)
-    func `A missing or wrong password is rejected`(route: AdminRoute) async throws {
+    func `A missing or wrong password gets a 403`(route: AdminRoute) async throws {
         try await withTestApp { app in
-            var statuses: [HTTPStatus] = []
             for authorization in [nil, "Bearer wrong", "Bearer ", "Basic \(Data("x:\(TestEnvironment.testPassword)".utf8).base64EncodedString())"] {
                 try await app.testing().test(route.method, route.url, beforeRequest: { req in
                     if let authorization { req.headers.replaceOrAdd(name: .authorization, value: authorization) }
                 }) { res async in
-                    #expect([.unauthorized, .forbidden].contains(res.status), "Authorization: \(authorization ?? "none") got \(res.status)")
-                    statuses.append(res.status)
+                    #expect(res.status == .forbidden, "Authorization: \(authorization ?? "none") got \(res.status)")
                 }
             }
-            #expect(Set(statuses.map(\.code)).count == 1, "Each case should get the same status")
         }
     }
 
