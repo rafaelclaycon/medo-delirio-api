@@ -15,7 +15,7 @@ Already modern before this plan started: async `@main` entrypoint using `Applica
 | 3 | Convert the remaining `EventLoopFuture` handlers to `async`/`await` | ✅ Done in code Nov 1–2; production check pending for the last batches |
 | 4 | Optional cleanups: `RouteCollection`, Swift Testing, explicit JWTKit dependency, package layout | ✅ Done in code Nov 2–6 |
 | 5 | Move admin passwords out of URL paths (breaking API change) | ✅ Done: header-only since Nov 28, passwords rotated, election routes off |
-| 6 | Test on GitHub Actions, and build releases there instead of on the Linode | ✅ Built Nov 28, `v2026.11.28` on the dev server; production deploy pending |
+| 6 | Test on GitHub Actions, and build releases there instead of on the Linode | ✅ Done: `v2026.11.28` in production since Nov 28, built by GitHub Actions |
 
 ---
 
@@ -300,5 +300,5 @@ Any older tag works, and is downloaded again if it was pruned. `./scripts/deploy
 - [x] Tests pass on GitHub Actions (Nov 28).
 - [x] `v2026.11.28` released (Nov 28). It includes `7bb58c7`, the election routes turned off.
 - [x] Deployed to the dev server (Nov 28).
-- [ ] Deployed to production with `deploy.sh`.
+- [x] Deployed to production with `deploy.sh` (Nov 28).
 - [ ] Crash backtraces checked.
