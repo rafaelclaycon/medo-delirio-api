@@ -228,7 +228,7 @@ None of these change behaviour. Do them when convenient.
    - `replace-device-model-name` keeps the query form (`?oldName=…&newName=…`) that has been live since step 1.
    - Tests: about 130 test calls moved to `headers: .admin` or `.bearer("wrong")`. `AdminPasswordTests` keeps an explicit list of the 73 admin routes (the 72, plus `content-file`). It checks that each is served, rejects a missing or wrong password, accepts the right one, and gets a 404 on the old URL with the password in the path. The route snapshot is down to 146 routes.
    - **Passwords rotated Nov 28.** The six that MedoHelper uses were changed in the server's `.env` and in MedoHelper's `Secrets.xcconfig`. `ELECTION_PASSWORD` was removed from `.env` instead, because the election routes only matter around elections.
-5. **Election routes off.** ✅ In code Nov 28 (`7bb58c7`).
+5. **Election routes off.** ✅ Deployed Nov 28 (`7bb58c7`), in the first GitHub release, `v2026.11.28`.
    - All five election routes are commented out in `ElectionController`: `election/live`, plus the admin routes `election/status`, `election/settings` and `GET`/`POST election/channels`. The handlers and the polling service stay in the code for the next election. The analytics routes `election-live-analytics` and `/series` stay on, behind the analytics password.
    - Those admin routes were the only code that read `ELECTION_PASSWORD`. It's a `required(...)` value that is read lazily, so with it missing from `.env`, the first request to one of them, even with no password, hit a `fatalError` and stopped the server. With the routes commented out, nothing reads it.
    - **To bring them back:** set `ELECTION_PASSWORD` in `.env` and restart before uncommenting them, or the crash returns.
