@@ -31,6 +31,15 @@ main() {
         exit 64
     fi
 
+    # As root, git and the binary copy would leave root-owned files in someone else's
+    # checkout, and sudo moves $HOME to /root. Root is fine where root owns the checkout.
+    local owner
+    owner=$(stat -c %U "$checkout")
+    if [[ $(id -u) -eq 0 && $owner != root ]]; then
+        echo "Run this as $owner, without sudo: it asks for sudo itself, only to restart the service." >&2
+        exit 1
+    fi
+
     mkdir -p "$releases"
     local current
     current=$(cat "$releases/current" 2>/dev/null || true)
@@ -125,11 +134,12 @@ install_binary() {
     mv -f "$binary.new" "$binary"
 }
 
-# Startup runs the migrations, so give it up to a minute.
+# Startup runs the migrations, so give it up to a minute. Refused connections while
+# it starts are expected, so curl stays quiet about them.
 answers() {
     local url=$1
     for _ in $(seq 1 60); do
-        if curl -fsS -o /dev/null --max-time 2 "$url"; then
+        if curl -fs -o /dev/null --max-time 2 "$url"; then
             return 0
         fi
         sleep 1
