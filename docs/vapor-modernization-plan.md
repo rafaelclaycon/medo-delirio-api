@@ -15,7 +15,7 @@ Already modern before this plan started: async `@main` entrypoint using `Applica
 | 3 | Convert the remaining `EventLoopFuture` handlers to `async`/`await` | ✅ Done in code Nov 1–2; production check pending for the last batches |
 | 4 | Optional cleanups: `RouteCollection`, Swift Testing, explicit JWTKit dependency, package layout | ✅ Done in code Nov 2–6 |
 | 5 | Move admin passwords out of URL paths (breaking API change) | ✅ Done: header-only since Nov 28, passwords rotated, election routes off |
-| 6 | Test on GitHub Actions, and build releases there instead of on the Linode | ✅ Done: `v2026.11.28` in production since Nov 28, built by GitHub Actions |
+| 6 | Test on GitHub Actions, and build releases there instead of on the Linode | ✅ Done: built by GitHub Actions since Nov 28; `v2026.11.29` in production, with crash backtraces |
 
 ---
 
@@ -314,4 +314,5 @@ Any older tag works, and is downloaded again if it was pruned. `./scripts/deploy
 - [x] Deployed to the dev server (Nov 28).
 - [x] Deployed to production with `deploy.sh` (Nov 28).
 - [x] Crash backtraces investigated and fixed in code (`3c4ba44`).
-- [ ] Crash backtraces confirmed on Linux: the next release's smoke test passes, and the test above prints a backtrace on the dev server.
+- [x] Crash backtraces confirmed on Linux (Nov 29): the `v2026.11.29` smoke test printed the full stack of its deliberate crash, with file and line, from `ReleaseConfigs.required` up to `getUniqueUsersHandlerV4`.
+- [x] `v2026.11.29` deployed to production (Nov 29), the first release with the backtracer.
