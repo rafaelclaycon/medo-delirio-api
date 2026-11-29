@@ -67,7 +67,7 @@ main() {
         git -C "$checkout" merge --ff-only --quiet "$tag"
     fi
 
-    install_binary "$releases/$tag/Run" "$binary"
+    install_release "$releases/$tag" "$binary"
     echo "$tag" > "$releases/current"
     echo "Restarting $service on $tag."
     sudo systemctl restart "$service"
@@ -82,7 +82,7 @@ main() {
     sudo journalctl -u "$service" -n 30 --no-pager >&2 || true
     if [[ -n $current && -f $releases/$current/Run ]]; then
         echo "Putting $current back." >&2
-        install_binary "$releases/$current/Run" "$binary"
+        install_release "$releases/$current" "$binary"
         echo "$current" > "$releases/current"
         sudo systemctl restart "$service"
         if answers "$health_url"; then
@@ -95,7 +95,7 @@ main() {
 }
 
 # Downloads a release, checks its checksum and that the server has every library it
-# links, and saves the binary in $3.
+# links, and saves the binary (and its backtracer, if it has one) in $3.
 download() {
     local repo=$1 tag=$2 destination=$3
     local asset=medo-delirio-api-$tag-linux-x86_64.tar.gz
@@ -122,16 +122,37 @@ download() {
     mkdir -p "$destination"
     mv "$tmp/Run" "$destination/Run"
     chmod 755 "$destination/Run"
+    if [[ -f $tmp/swift-backtrace-static ]]; then
+        mv "$tmp/swift-backtrace-static" "$destination/swift-backtrace-static"
+        chmod 755 "$destination/swift-backtrace-static"
+    fi
 }
 
-# Swaps the binary in with a rename, so the running process keeps its own copy until
-# the restart.
-install_binary() {
-    local source=$1 binary=$2
-    mkdir -p "$(dirname "$binary")"
-    cp "$source" "$binary.new"
-    chmod 755 "$binary.new"
-    mv -f "$binary.new" "$binary"
+# Swaps in the release's binary, and its backtracer, with renames, so the running
+# process keeps its own copy until the restart.
+#
+# The Swift runtime inside a release's Run looks for the backtracer, which prints a
+# stack trace on a crash, at libexec/swift/linux/swift-backtrace next to the binary.
+# A release without one (the first, v2026.11.28, or server-built, which uses the
+# toolchain's) gets the old one removed, since a backtracer must match its runtime.
+install_release() {
+    local release=$1 binary=$2
+    local backtracer
+    backtracer=$(dirname "$binary")/libexec/swift/linux/swift-backtrace
+    swap_in "$release/Run" "$binary"
+    if [[ -f $release/swift-backtrace-static ]]; then
+        swap_in "$release/swift-backtrace-static" "$backtracer"
+    else
+        rm -f "$backtracer"
+    fi
+}
+
+swap_in() {
+    local source=$1 target=$2
+    mkdir -p "$(dirname "$target")"
+    cp "$source" "$target.new"
+    chmod 755 "$target.new"
+    mv -f "$target.new" "$target"
 }
 
 # Startup runs the migrations, so give it up to a minute. Refused connections while

@@ -28,13 +28,17 @@ jobs:
       - name: Build
         run: swift build -c release --static-swift-stdlib --product Run
 
+      # swift-backtrace-static prints a stack trace when Run crashes. The runtime inside
+      # Run can't find the toolchain's copy, so each release carries the one from the
+      # image it was built in, which matches that runtime.
       - name: Package
         run: |
           asset="medo-delirio-api-${GITHUB_REF_NAME}-linux-x86_64.tar.gz"
           mkdir dist
           cp "$(swift build -c release --static-swift-stdlib --show-bin-path)/Run" dist/Run
-          tar -czf "dist/$asset" -C dist Run
-          rm dist/Run
+          cp /usr/libexec/swift/linux/swift-backtrace-static dist/
+          tar -czf "dist/$asset" -C dist Run swift-backtrace-static
+          rm dist/Run dist/swift-backtrace-static
           (cd dist && sha256sum "$asset" > "$asset.sha256")
           cat "dist/$asset.sha256"
 
@@ -66,7 +70,7 @@ jobs:
       # FeedKit uses FoundationNetworking (libcurl) and FoundationXML (libxml2),
       # which stay dynamic. The server has both already.
       - name: Install the system libraries the server has
-        run: apt-get update -qq && apt-get install -y -qq libcurl4 libxml2 tzdata ca-certificates
+        run: apt-get update -qq && apt-get install -y -qq libcurl4 libxml2 tzdata ca-certificates curl
 
       - name: Every library it needs is present
         working-directory: dist
@@ -79,6 +83,25 @@ jobs:
       - name: The app boots and lists its routes
         working-directory: dist
         run: ./Run routes --env testing | grep 'status-check'
+
+      # Installs the backtracer where deploy.sh puts it, then crashes the app on purpose:
+      # with no environment, an admin route's password lookup hits a fatalError.
+      - name: A crash prints a backtrace
+        working-directory: dist
+        shell: bash
+        run: |
+          mkdir -p libexec/swift/linux
+          cp swift-backtrace-static libexec/swift/linux/swift-backtrace
+          timeout 180 env -i ./Run serve --env testing --port 8099 > crash.log 2>&1 &
+          pid=$!
+          for _ in $(seq 1 30); do curl -fs -o /dev/null localhost:8099/api/v2/status-check && break; sleep 1; done
+          curl -s -o /dev/null -H 'Authorization: Bearer x' localhost:8099/api/v4/unique-users || true
+          # Returns once the backtrace is written and the process is gone.
+          wait "$pid" || true
+          cat crash.log
+          grep -q 'Fatal error: Missing required environment variable' crash.log
+          grep -q 'Program crashed' crash.log
+          grep -q 'crashed:' crash.log
 
   publish:
     needs: smoke-test
