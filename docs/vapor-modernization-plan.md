@@ -242,7 +242,7 @@ Each server step deploys alone, not together with any other change.
 
 The Linode compiled every deploy itself (`swift build -c release`, 138 s in Phase 1), which took its one CPU and most of its 1 GB away from the API. Now GitHub builds the binary and the server only downloads it. The repo is public, so Actions minutes are free.
 
-Commits: `e44d408` (the workflows and the deploy script), `0b25eb2` (the script stays quiet during startup and refuses root in someone else's checkout).
+Commits: `e44d408` (the workflows and the deploy script), `0b25eb2` (the script stays quiet during startup and refuses root in someone else's checkout), `3c4ba44` (releases carry Swift's backtracer).
 
 ### What runs where
 
@@ -251,14 +251,15 @@ Commits: `e44d408` (the workflows and the deploy script), `0b25eb2` (the script 
   1. The tests run.
   2. `swift build -c release --static-swift-stdlib --product Run` builds the binary with the Swift runtime and Foundation inside it, so the server needs no Swift toolchain to run it.
   3. A smoke test unpacks it on a plain `ubuntu:22.04` with no Swift installed, checks that `ldd` finds every library, and boots it with `routes --env testing`. That environment uses an in-memory database and skips push setup, so it needs no `.env` or keys.
-  4. It's published as a GitHub Release: `medo-delirio-api-<tag>-linux-x86_64.tar.gz` and its `.sha256`.
+  4. A second smoke test crashes the app on purpose and fails the release unless a backtrace comes out (see *Crash backtraces* below).
+  5. It's published as a GitHub Release: `medo-delirio-api-<tag>-linux-x86_64.tar.gz`, holding `Run` and `swift-backtrace-static`, and its `.sha256`.
 
   For `v2026.11.28` that took about 8.5 min: tests 1 min 47 s (with the cache from `main`), build 6 min, smoke test 23 s, publish 12 s. The archive is 70 MB.
 - **Deploy** (`scripts/deploy.sh <tag>`), on the server and pulled from GitHub, so GitHub holds no key to the server:
   1. Saves the binary that's running now as `server-built`, the first time, or whenever the server has compiled one itself since.
   2. Downloads the release, checks its checksum and that the server has every library it links.
   3. Fast-forwards the checkout to the tag, so `Public/` and `Resources/` match. Only forward: on a rollback the checkout stays where it is.
-  4. Swaps the binary in at `.build/release/Run` with a rename, restarts the service and waits up to a minute for `GET /api/v2/status-check`. Startup runs the migrations, as before.
+  4. Swaps the binary in at `.build/release/Run` with a rename, and the backtracer in beside it. Then it restarts the service and waits up to a minute for `GET /api/v2/status-check`. Startup runs the migrations, as before.
   5. If the API doesn't answer, it prints the latest logs, puts the previous binary back and restarts again.
 
   Releases are kept in `~/medo-delirio-api-releases`, the latest 5 plus the live one, the one before it and `server-built`. `current` in that folder names the live release.
@@ -293,7 +294,18 @@ Any older tag works, and is downloaded again if it was pruned. `./scripts/deploy
 
 - **The build image must match the server's Ubuntu, or be older.** The binary still links the system C library (glibc) dynamically. The Linode is Ubuntu 22.04, hence `swift:6.3-jammy`. If the Linode moves to 24.04, the image can move to `noble` then, not before.
 - **Libraries the server must have:** `libcurl4` and `libxml2`, for FeedKit's FoundationNetworking and FoundationXML. They stay dynamic. The server has them because the Swift toolchain needs them too, and `deploy.sh` stops before installing if any library is missing.
-- **Crash backtraces:** still to check whether a binary built this way finds Swift's backtracer when it crashes. If not, the fix is a `SWIFT_BACKTRACE` line in the systemd unit.
+- **Crash backtraces.** On Linux, Swift prints a stack trace on a crash with a separate helper program, `swift-backtrace`. The runtime looks for it relative to where the runtime itself lives:
+  - **Server-built binaries** load the runtime from the toolchain, so they find the toolchain's helper.
+  - **Release binaries** carry the runtime inside `Run`, so the runtime looks next to `Run`, in `libexec/swift/linux/` and `bin/`. With nothing there, it turns backtracing off silently: a crash still logs the `Fatal error: …` line with its file and line, but no stack. That was the case for `v2026.11.28` and `v2026.11.28.2`.
+  - **The fix (`3c4ba44`):** each release carries `swift-backtrace-static`, a self-contained helper, from the image it was built in, so it matches the runtime inside `Run`. `deploy.sh` installs it as `.build/release/libexec/swift/linux/swift-backtrace`, a place the runtime checks by itself. Backtracing is on by default on Linux, so the systemd unit didn't change. The backtrace goes to stderr, so it lands in the journal.
+  - **Rollbacks:** a release without a helper (the two above, or `server-built`) gets the installed one removed, because a helper must match its runtime.
+  - **Kept honest by the smoke test:** it starts the app with no environment and calls `unique-users`, whose password lookup hits a `fatalError`, then requires `Fatal error`, `Program crashed` and `crashed:` in the log.
+  - **Side effect:** writing the backtrace adds a few seconds before systemd restarts the service after a crash.
+  - **To see it on a server**, start a second copy on another port, with an in-memory database and no `.env`, and crash it:
+
+    ```bash
+    cd /tmp && (env -i ~/medo-delirio-api/.build/release/Run serve --env testing --port 8099 &) && sleep 3 && curl -s -H 'Authorization: Bearer x' localhost:8099/api/v4/unique-users; sleep 3
+    ```
 
 ### Deploy checklist
 
@@ -301,4 +313,5 @@ Any older tag works, and is downloaded again if it was pruned. `./scripts/deploy
 - [x] `v2026.11.28` released (Nov 28). It includes `7bb58c7`, the election routes turned off.
 - [x] Deployed to the dev server (Nov 28).
 - [x] Deployed to production with `deploy.sh` (Nov 28).
-- [ ] Crash backtraces checked.
+- [x] Crash backtraces investigated and fixed in code (`3c4ba44`).
+- [ ] Crash backtraces confirmed on Linux: the next release's smoke test passes, and the test above prints a backtrace on the dev server.
