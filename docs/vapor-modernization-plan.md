@@ -15,6 +15,7 @@ Already modern before this plan started: async `@main` entrypoint using `Applica
 | 3 | Convert the remaining `EventLoopFuture` handlers to `async`/`await` | ✅ Done in code Nov 1–2; production check pending for the last batches |
 | 4 | Optional cleanups: `RouteCollection`, Swift Testing, explicit JWTKit dependency, package layout | ✅ Done in code Nov 2–6 |
 | 5 | Move admin passwords out of URL paths (breaking API change) | ✅ Done: header-only since Nov 28, passwords rotated, election routes off |
+| 6 | Test on GitHub Actions, and build releases there instead of on the Linode | ✅ Built Nov 28, `v2026.11.28` on the dev server; production deploy pending |
 
 ---
 
@@ -234,3 +235,70 @@ None of these change behaviour. Do them when convenient.
    - The route snapshot is down to 141 routes and `AdminPasswordTests` to 69 admin routes.
 
 Each server step deploys alone, not together with any other change.
+
+---
+
+## Phase 6: CI and releases on GitHub Actions ✅
+
+The Linode compiled every deploy itself (`swift build -c release`, 138 s in Phase 1), which took its one CPU and most of its 1 GB away from the API. Now GitHub builds the binary and the server only downloads it. The repo is public, so Actions minutes are free.
+
+Commits: `e44d408` (the workflows and the deploy script), `0b25eb2` (the script stays quiet during startup and refuses root in someone else's checkout).
+
+### What runs where
+
+- **Tests** (`.github/workflows/tests.yml`): `swift test` on every push to `main`, on pull requests, and before every release. It runs in the `swift:6.3-jammy` container, the Linode's Ubuntu, and caches `.build`. The first run, Nov 28, took 7 min 26 s and was also the first time the tests ran on Linux. They all passed.
+- **Releases** (`.github/workflows/release.yml`), when a `v*` tag is pushed:
+  1. The tests run.
+  2. `swift build -c release --static-swift-stdlib --product Run` builds the binary with the Swift runtime and Foundation inside it, so the server needs no Swift toolchain to run it.
+  3. A smoke test unpacks it on a plain `ubuntu:22.04` with no Swift installed, checks that `ldd` finds every library, and boots it with `routes --env testing`. That environment uses an in-memory database and skips push setup, so it needs no `.env` or keys.
+  4. It's published as a GitHub Release: `medo-delirio-api-<tag>-linux-x86_64.tar.gz` and its `.sha256`.
+
+  For `v2026.11.28` that took about 8.5 min: tests 1 min 47 s (with the cache from `main`), build 6 min, smoke test 23 s, publish 12 s. The archive is 70 MB.
+- **Deploy** (`scripts/deploy.sh <tag>`), on the server and pulled from GitHub, so GitHub holds no key to the server:
+  1. Saves the binary that's running now as `server-built`, the first time, or whenever the server has compiled one itself since.
+  2. Downloads the release, checks its checksum and that the server has every library it links.
+  3. Fast-forwards the checkout to the tag, so `Public/` and `Resources/` match. Only forward: on a rollback the checkout stays where it is.
+  4. Swaps the binary in at `.build/release/Run` with a rename, restarts the service and waits up to a minute for `GET /api/v2/status-check`. Startup runs the migrations, as before.
+  5. If the API doesn't answer, it prints the latest logs, puts the previous binary back and restarts again.
+
+  Releases are kept in `~/medo-delirio-api-releases`, the latest 5 plus the live one, the one before it and `server-built`. `current` in that folder names the live release.
+
+**No server changes were needed.** The binary lands where the systemd unit's `ExecStart` already points. The toolchain and `.build` stay on the server, so building there still works as a fallback.
+
+### How to release
+
+```bash
+git tag v2026.12.01 && git push origin v2026.12.01
+```
+
+When the Release run in the Actions tab finishes, on the Linode, as `raspberryisland`, from `~/medo-delirio-api`:
+
+```bash
+./scripts/deploy.sh v2026.12.01
+```
+
+- **Run it without `sudo`.** As root, `git fetch` and the copy would leave root-owned files in the checkout, and `sudo` moves `$HOME` to `/root`. The script refuses to run as root unless root owns the checkout, and asks for sudo itself only to restart the service and read its logs. The dev server runs everything as root, so there it runs as root.
+- **Tags** are the date. For a second release the same day, add a number with a dot: `v2026.12.01.2`. A hyphen (`-2`) would sort before the plain date, as a pre-release.
+- **Never move or reuse a tag.** The workflow can't publish a release whose name exists, and servers that already downloaded that tag keep their copy.
+
+### Rollback
+
+```bash
+./scripts/deploy.sh v2026.11.28
+```
+
+Any older tag works, and is downloaded again if it was pruned. `./scripts/deploy.sh server-built` goes back to the last binary the server compiled itself.
+
+### Things to know
+
+- **The build image must match the server's Ubuntu, or be older.** The binary still links the system C library (glibc) dynamically. The Linode is Ubuntu 22.04, hence `swift:6.3-jammy`. If the Linode moves to 24.04, the image can move to `noble` then, not before.
+- **Libraries the server must have:** `libcurl4` and `libxml2`, for FeedKit's FoundationNetworking and FoundationXML. They stay dynamic. The server has them because the Swift toolchain needs them too, and `deploy.sh` stops before installing if any library is missing.
+- **Crash backtraces:** still to check whether a binary built this way finds Swift's backtracer when it crashes. If not, the fix is a `SWIFT_BACKTRACE` line in the systemd unit.
+
+### Deploy checklist
+
+- [x] Tests pass on GitHub Actions (Nov 28).
+- [x] `v2026.11.28` released (Nov 28). It includes `7bb58c7`, the election routes turned off.
+- [x] Deployed to the dev server (Nov 28).
+- [ ] Deployed to production with `deploy.sh`.
+- [ ] Crash backtraces checked.
