@@ -27,13 +27,39 @@ Delivers Top 10 Most Shared Content rankings to the app (all-time and date-speci
 
 ## How to run this project
 
-To build and run this project, you'll need:
+You'll need Swift 6.2 or later: Xcode 26 or later on a Mac, or the Swift toolchain on Linux. The tests use Swift 6.2's raw identifiers for their names, and the server runs Swift 6.3.
 
-- A Mac running macOS 13.5 Ventura or later;
-- Xcode 15.2 or later;
-- admin privileges on the Mac's user account to run and bind the server to the 8080 port.
+**To run the tests**, no setup is needed. They use an in-memory database and set their own passwords:
 
-That's it.
+```bash
+swift test
+```
+
+**To run the server on your machine:**
+
+1. Copy the example configuration:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   The placeholder values work for local use, except for the push key. Set the three `*_ENABLED` flags to `false`, so the server doesn't poll the RSS feed or the election results, or send the weekly highlights.
+
+2. Put a real private key in `APNS_PRIVATE_KEY`, or the server won't start. A throwaway key is enough for local work; pushes just won't reach anyone. This prints one on a single line, ready to paste:
+
+   ```bash
+   openssl ecparam -genkey -name prime256v1 -noout | openssl pkcs8 -topk8 -nocrypt | awk 'NF {printf "%s\\n", $0}'
+   ```
+
+3. Start the server. It listens on `http://127.0.0.1:8080` and uses `db.sqlite` in the project folder, creating it if it isn't there. If that file is a copy of production data, the server runs against it and applies any new migrations to it, so keep a spare copy:
+
+   ```bash
+   swift run Run serve
+   ```
+
+   To run it from Xcode instead, open `Package.swift`. Then, under Product → Scheme → Edit Scheme → Run → Options, set the working directory to the project folder, so the server finds `.env` and `Public/`.
+
+To point MedoHelper at it, launch MedoHelper with the `-USE_LOCAL_SERVER` argument.
 
 ## Curious about how this runs?
 
