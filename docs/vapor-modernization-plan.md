@@ -12,10 +12,11 @@ Already modern before this plan started: async `@main` entrypoint using `Applica
 |---|---|---|
 | 1 | Swift 6 language mode and `Sendable` cleanup | ✅ Done, observed in production Oct 12–26 |
 | 2 | Background jobs: async RSS fetch, cancellable `Task` loops | ✅ Done, observed in production Oct 26 – Nov 1 |
-| 3 | Convert the remaining `EventLoopFuture` handlers to `async`/`await` | ✅ Done in code Nov 1–2; production check pending for the last batches |
-| 4 | Optional cleanups: `RouteCollection`, Swift Testing, explicit JWTKit dependency, package layout | ✅ Done in code Nov 2–6 |
+| 3 | Convert the remaining `EventLoopFuture` handlers to `async`/`await` | ✅ Done, in production since mid-November |
+| 4 | Optional cleanups: `RouteCollection`, Swift Testing, explicit JWTKit dependency, package layout | ✅ Done, in production since mid-November |
 | 5 | Move admin passwords out of URL paths (breaking API change) | ✅ Done: header-only since Nov 28, passwords rotated, election routes off |
-| 6 | Test on GitHub Actions, and build releases there instead of on the Linode | ✅ Done: built by GitHub Actions since Nov 28; `v2026.11.29` in production, with crash backtraces |
+| 6 | Test on GitHub Actions, and build releases there instead of on the Linode | ✅ Done: every release built by GitHub Actions since Nov 28, with crash backtraces since `v2026.11.29` |
+| 7 | Small cleanups: unused code, one status for wrong passwords, constant-time password checks | ✅ Done, in production since Dec 4 (`v2026.12.03`) |
 
 ---
 
@@ -316,3 +317,23 @@ Any older tag works, and is downloaded again if it was pruned. `./scripts/deploy
 - [x] Crash backtraces investigated and fixed in code (`3c4ba44`).
 - [x] Crash backtraces confirmed on Linux (Nov 29): the `v2026.11.29` smoke test printed the full stack of its deliberate crash, with file and line, from `ReleaseConfigs.required` up to `getUniqueUsersHandlerV4`.
 - [x] `v2026.11.29` deployed to production (Nov 29), the first release with the backtracer.
+
+---
+
+## Phase 7: Small cleanups ✅
+
+What was left after Phase 6, done Nov 29 and deployed Dec 4 in `v2026.12.03`. The route snapshot is down to 140 routes, `AdminPasswordTests` covers 69 admin routes, and the suite has 364 tests.
+
+- **`version` file removed** (`759d57f`). Added in June 2022, never read by the API, its scripts or the apps.
+- **`POST /api/v1/send-push-notification` removed** (`ba215a8`), with its `PushNotification` model and tests. Nothing called it: MedoHelper sends pushes through `push-broadcasts`.
+- **Retro 2025 statistics removed** (`eb53ebe`): the 11 commented-out routes, their 16 handlers, 7 response models and `Retro2025StatsTests`, 732 lines. Retro 2026 has its own analytics route, and its comparison with 2025 reads usage events directly, so it's untouched. Git history keeps the rest.
+  - In MedoHelper (`22e9351`): the unused `Retro2025Section` view and its rows, its models, `fetchRetro2025Dashboard` and the `Analytics.retro2025` field. Nothing showed or called them. MedoHelper's `Analytics` struct itself is unused too, and was left alone.
+- **Every wrong admin password gets 403** (`0d236ea`). Push broadcasts and `rss-status` answered 401, every other admin route 403. `AdminPasswordTests` now requires 403 from all 69 routes, for a missing password, `Bearer wrong`, an empty bearer and Basic auth.
+  - MedoHelper's push broadcast screen showed "wrong password" only on 401. Since `ecd73d4` it accepts both; a build older than that shows a generic "server error 403" instead.
+- **Admin passwords compared in constant time** (`9e8da6e`). All 63 checks call `req.hasAdminPassword(_:)` (`Sources/App/AdminPassword.swift`), which compares the SHA-256 digests of the token and the password. swift-crypto compares digests in constant time (BoringSSL's `CRYPTO_memcmp` on Linux). A plain `==` stops at the first character that differs, so how fast a wrong guess was rejected hinted at how much of it was right. A test checks that near misses still fail: one character short, one extra, a different case.
+  - The real-world risk was low: network jitter dwarfs the difference. It was cheap, though.
+- **Vapor 4.122.4**, with the other package updates (`2e93890`, Nov 28, first released in `v2026.11.28.2`). 4.122.4 only changes how a request body is read as an async stream, which the API doesn't use.
+
+### Still open, all optional
+
+- **No rate limit on wrong passwords.** Nothing slows down someone guessing an admin password, whether by brute force or by timing. A limit in nginx or in the app would matter more than the constant-time check did.
