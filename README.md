@@ -91,11 +91,13 @@ The script downloads the release and checks its checksum. It fast-forwards the c
 
 [Phase 6 of the modernization plan](docs/vapor-modernization-plan.md#phase-6-ci-and-releases-on-github-actions-) explains how all of this works.
 
-## 🚧 Work in Progress 🚧
+## Security
 
-This project does not use random access tokens. This is a small project coded by just me (a mostly front-end person) and no personal life-threatening information is sent back and forth. Since February 2026, nginx is used as a reverse proxy to handle HTTPS.
+This is a small project, coded by just me (a mostly front-end person). It stores no personal information: only anonymous install IDs, device models, push tokens and usage statistics.
 
-That said, if you want to help make this better, you're more than welcome to do so by opening a pull request (let's see some code!).
+Admin routes are protected by a few fixed passwords rather than per-user accounts. The passwords only travel in the `Authorization: Bearer` header, never in URLs, and they're compared in constant time. Since February 2026, nginx sits in front of the API as a reverse proxy and handles HTTPS.
+
+If you want to help make this better, you're more than welcome to open a pull request (let's see some code!).
 
 ## About this repo
 
