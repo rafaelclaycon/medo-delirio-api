@@ -63,6 +63,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(AddUsageMetricDateTimeIndex())
     app.migrations.add(CreatePlayLog())
     app.migrations.add(AddFeaturedRankFieldToAuthor())
+    app.migrations.add(CreateCampaignPledge())
 
     try await app.autoMigrate()
 

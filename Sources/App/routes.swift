@@ -32,6 +32,7 @@ func routes(_ app: Application) throws {
     try app.register(collection: DynamicBannerController())
     try app.register(collection: EpisodeHighlightController())
     try app.register(collection: RetroBannerController())
+    try app.register(collection: FollowTheMoneyController())
     try app.register(collection: ElectionController())
     try app.register(collection: ContentFilesController())
 }
