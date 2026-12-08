@@ -35,4 +35,5 @@ func routes(_ app: Application) throws {
     try app.register(collection: FollowTheMoneyController())
     try app.register(collection: ElectionController())
     try app.register(collection: ContentFilesController())
+    try app.register(collection: AdminSessionController())
 }

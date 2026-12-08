@@ -11,8 +11,14 @@ import Vapor
 
 // configures your application
 public func configure(_ app: Application) async throws {
-    // uncomment to serve files from /Public folder
-    app.middleware.use(FileMiddleware(publicDirectory: app.directory.publicDirectory))
+    // Serves the files in /Public. `defaultFile` and the redirect make /admin open
+    // Public/admin/index.html, the web admin.
+    app.middleware.use(AdminPageHeadersMiddleware())
+    app.middleware.use(FileMiddleware(
+        publicDirectory: app.directory.publicDirectory,
+        defaultFile: "index.html",
+        directoryAction: .redirect
+    ))
     
     let corsConfiguration = CORSMiddleware.Configuration(
         allowedOrigin: .all,
@@ -69,6 +75,8 @@ public func configure(_ app: Application) async throws {
 
     app.electionLiveStore = ElectionLiveStore()
     app.pushBroadcastStore = PushBroadcastStore()
+    // Optional, unlike the other passwords: without it the web admin's login is off.
+    app.adminSessionStore = AdminSessionStore(password: Environment.get("ADMIN_WEB_PASSWORD"))
 
     try routes(app)
     

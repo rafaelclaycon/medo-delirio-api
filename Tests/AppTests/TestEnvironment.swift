@@ -29,6 +29,9 @@ enum TestEnvironment {
             setenv(key, testPassword, 1)
         }
         setenv("APPLE_APP_ID", appleAppID, 1)
+        // Empty means the web login is off. Set here so a developer's own `.env`, which
+        // Vapor loads without replacing what's already set, can't turn it on in tests.
+        setenv("ADMIN_WEB_PASSWORD", "", 1)
     }()
 }
 

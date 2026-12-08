@@ -61,6 +61,12 @@ swift test
 
 To point MedoHelper at it, launch MedoHelper with the `-USE_LOCAL_SERVER` argument.
 
+## Web admin
+
+`/admin` is MedoHelper for the browser, served from `Public/admin`: plain HTML, CSS and JavaScript modules, with no build step and no libraries. So far it has the login and the Visão Geral screen.
+
+Its login is off until `ADMIN_WEB_PASSWORD` is set in `.env`. Make it long and random: it counts as every other admin password. Locally, open `http://127.0.0.1:8080/admin`.
+
 ## Curious about how this runs?
 
 This is an API built for the [Medo e Delírio iOS app](https://github.com/rafaelclaycon/MedoDelirioBrasilia) written in 100% Swift that relies on the [Vapor framework](https://vapor.codes) to work. It runs on a Linux VM (Ubuntu to be specific) that costs me just 5 Dollars a month and serves an average of 5,000 unique monthly users, sync system and all. I think that's pretty neat.
@@ -96,6 +102,8 @@ The script downloads the release and checks its checksum. It fast-forwards the c
 This is a small project, coded by just me (a mostly front-end person). It stores no personal information: only anonymous install IDs, device models, push tokens and usage statistics.
 
 Admin routes are protected by a few fixed passwords rather than per-user accounts. The passwords only travel in the `Authorization: Bearer` header, never in URLs, and they're compared in constant time. Since February 2026, nginx sits in front of the API as a reverse proxy and handles HTTPS.
+
+The web admin logs in with one more password, `ADMIN_WEB_PASSWORD`, and from then on sends a cookie that the page's scripts can't read (`HttpOnly`) and that the browser doesn't attach to requests started by other sites (`SameSite=Strict`). A login lasts 30 days, or until the server restarts. After 5 wrong passwords in 15 minutes, the login refuses everyone until those 15 minutes pass. That count is shared by all visitors, so someone can keep the web login locked, but can't guess faster. MedoHelper isn't affected.
 
 If you want to help make this better, you're more than welcome to open a pull request (let's see some code!).
 
