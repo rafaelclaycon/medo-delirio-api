@@ -31,8 +31,15 @@ const LAST_SUPPORTED = {
 };
 
 /** `didViewSoundsTab` → "Sounds Tab". The same rules as `ScreenViewStat.displayName`. */
-function screenTitle(screenName) {
+function screenTitle(screenName, reactionTitles = new Map()) {
     if (screenName === 'didViewSpecificReaction') return 'Reactions (Categorias)';
+
+    // The app logs a shared reaction link as didShareLink(<reaction ID>).
+    const shared = /^didShareLink\((.+)\)$/.exec(screenName);
+    if (shared) {
+        const title = reactionTitles.get(shared[1].toUpperCase());
+        return title ? `Compartilhou link: ${title}` : `Compartilhou link: reação ${shared[1]}`;
+    }
 
     let name = screenName;
     if (name.startsWith('didView')) name = name.slice(7);
@@ -146,7 +153,14 @@ export function overviewPage() {
         daily: source(() => api.get('v3/active-users-daily-last-30-days')),
         devices: source(() => api.get('v3/device-analytics')),
         watch: source(() => api.get('v4/watch-pairing-rate?activeDays=30')),
-        navigation: source(() => api.get('v3/navigation-analytics')),
+        navigation: source(async () => {
+            const [data, reactions] = await Promise.all([
+                api.get('v3/navigation-analytics'),
+                // Only for naming shared reactions: without it the card still shows their IDs.
+                api.get('v4/reactions').catch(() => []),
+            ]);
+            return { ...data, reactionTitles: new Map(reactions.map((reaction) => [reaction.id.toUpperCase(), reaction.title])) };
+        }),
         distribution: source(() => api.get('v4/version-distribution')),
         hourly: source(() => api.get(`v4/version-signals-hourly/${rolloutDate}?utcOffsetMinutes=${utcOffsetOn(rolloutDate)}`)),
         trend: source(() => api.get('v4/version-adoption-daily/7')),
@@ -354,7 +368,7 @@ export function overviewPage() {
         add(body,
             h('p', { class: 'note' }, `${fmt.int(total)} visualizações.`),
             rankedBars(screens.slice(0, 15).map((screen) => ({
-                name: screenTitle(screen.screen_name),
+                name: screenTitle(screen.screen_name, data.reactionTitles),
                 amount: screen.view_count,
                 value: fmt.int(screen.view_count),
                 detail: `(${fmt.pct(fmt.share(screen.view_count, total))})`,
