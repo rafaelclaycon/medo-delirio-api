@@ -195,6 +195,23 @@ function versionSlots(versions, known = new Map()) {
 
 // MARK: - The page
 
+/**
+ * Minutes to add to UTC to get this computer's time on `day` (YYYY-MM-DD): -180 in
+ * Brasília. Taken at noon, so a day that starts or ends daylight saving time gets the
+ * offset that holds for most of it.
+ */
+function utcOffsetOn(day) {
+    return -new Date(`${day}T12:00:00`).getTimezoneOffset();
+}
+
+/** `GMT−3`, `GMT+5:30`, `GMT+0`. */
+function gmtLabel(minutes) {
+    const sign = minutes < 0 ? '−' : '+';
+    const hours = Math.trunc(Math.abs(minutes) / 60);
+    const rest = Math.abs(minutes) % 60;
+    return `GMT${sign}${hours}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`;
+}
+
 export function overviewPage() {
     let period = PERIODS[0];
     let rolloutDate = fmt.dayString(new Date());
@@ -207,7 +224,7 @@ export function overviewPage() {
         watch: source(() => api.get('v4/watch-pairing-rate?activeDays=30')),
         navigation: source(() => api.get('v3/navigation-analytics')),
         distribution: source(() => api.get('v4/version-distribution')),
-        hourly: source(() => api.get(`v4/version-signals-hourly/${rolloutDate}`)),
+        hourly: source(() => api.get(`v4/version-signals-hourly/${rolloutDate}?utcOffsetMinutes=${utcOffsetOn(rolloutDate)}`)),
         trend: source(() => api.get('v4/version-adoption-daily/7')),
     };
 
@@ -405,13 +422,11 @@ export function overviewPage() {
     }, { plain: true });
 
     const hourly = section('Adoção por hora', withSlots(sources.hourly), ({ data, slots: known }, body, self) => {
-        const offset = Math.trunc(-new Date().getTimezoneOffset() / 60);
-        const sign = offset < 0 ? '−' : '+';
-        self.setTitle(`Adoção por hora em ${fmt.dayShort(fmt.parseDay(data.date))} (GMT${sign}${Math.abs(offset)})`);
+        self.setTitle(`Adoção por hora em ${fmt.dayShort(fmt.parseDay(data.date))} (${gmtLabel(utcOffsetOn(data.date))})`);
         if (data.hours.length === 0 || data.dayTotals.length === 0) return add(body, empty('Sem dados para este dia.'));
 
-        // The API counts hours in UTC; the chart shows this computer's.
-        const byLocalHour = new Map(data.hours.map((slot) => [((slot.hour + offset) % 24 + 24) % 24, slot.versions]));
+        // The API already counted this computer's day and hours (utcOffsetMinutes).
+        const byLocalHour = new Map(data.hours.map((slot) => [slot.hour, slot.versions]));
         const usersAt = (localHour, keep) => (byLocalHour.get(localHour) ?? [])
             .filter((v) => keep(v.appVersion))
             .reduce((sum, v) => sum + v.uniqueUsers, 0);

@@ -1050,7 +1050,11 @@ extension StatisticsController {
     }
     
     /// Route 1: Hourly Version Data for a Day
-    /// GET /api/v4/version-signals-hourly/:date
+    /// GET /api/v4/version-signals-hourly/:date?utcOffsetMinutes=
+    ///
+    /// Without `utcOffsetMinutes` the day and its hours are UTC's. With it (-180 for
+    /// Brasília, minutes to add to UTC to get local time), they're that time zone's,
+    /// so a chart in Brazil gets its own 00h to 23h, not 21h the day before to 20h.
     func getVersionSignalsHourlyHandlerV4(req: Request) async throws -> VersionSignalsHourlyResponse {
         guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
@@ -1061,6 +1065,17 @@ extension StatisticsController {
         guard isValidDateFormat(date) else {
             throw Abort(.badRequest, reason: "Invalid date format. Use YYYY-MM-DD.")
         }
+        var utcOffsetMinutes = 0
+        if let raw = req.query[String.self, at: "utcOffsetMinutes"] {
+            // UTC−12:00 to UTC+14:00 are the offsets in use.
+            guard let minutes = Int(raw), (-12 * 60...14 * 60).contains(minutes) else {
+                throw Abort(.badRequest, reason: "utcOffsetMinutes must be a whole number of minutes from -720 to 840.")
+            }
+            utcOffsetMinutes = minutes
+        }
+        // A SQLite date modifier: moves each stored UTC time to local time before it's
+        // sorted into a day and an hour.
+        let toLocalTime = SQLiteData.text("\(utcOffsetMinutes) minutes")
         
         guard let sqlite = req.db as? SQLiteDatabase else {
             return VersionSignalsHourlyResponse(date: date, hours: [], dayTotals: [])
@@ -1069,12 +1084,12 @@ extension StatisticsController {
         // Query for hourly breakdown
         let hourlyQuery = """
             SELECT 
-                CAST(strftime('%H', "dateTime") AS INTEGER) as hour,
+                CAST(strftime('%H', "dateTime", ?) AS INTEGER) as hour,
                 "appVersion",
                 COUNT(DISTINCT "installId") as unique_users,
                 COUNT(*) as signal_count
             FROM "StillAliveSignal"
-            WHERE DATE("dateTime") = DATE(?)
+            WHERE DATE("dateTime", ?) = DATE(?)
             GROUP BY hour, "appVersion"
             ORDER BY hour, unique_users DESC
         """
@@ -1085,13 +1100,13 @@ extension StatisticsController {
                 "appVersion",
                 COUNT(DISTINCT "installId") as unique_users
             FROM "StillAliveSignal"
-            WHERE DATE("dateTime") = DATE(?)
+            WHERE DATE("dateTime", ?) = DATE(?)
             GROUP BY "appVersion"
             ORDER BY unique_users DESC
         """
         
-        let hourlyRows = try await sqlite.query(hourlyQuery, [.text(date)])
-        let dayTotalsRows = try await sqlite.query(dayTotalsQuery, [.text(date)])
+        let hourlyRows = try await sqlite.query(hourlyQuery, [toLocalTime, toLocalTime, .text(date)])
+        let dayTotalsRows = try await sqlite.query(dayTotalsQuery, [toLocalTime, .text(date)])
 
         // Process hourly data
         var hourlyData: [Int: [VersionSignal]] = [:]

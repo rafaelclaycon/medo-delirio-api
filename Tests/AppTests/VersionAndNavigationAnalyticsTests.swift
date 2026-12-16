@@ -143,6 +143,55 @@ struct VersionAndNavigationAnalyticsTests {
         }
     }
 
+    @Test func `Version signals hourly counts a local day when given a UTC offset`() async throws {
+        try await withTestApp { app in
+            // In Brasília (UTC−3), Oct 1 runs from 03:00 UTC on Oct 1 to 03:00 UTC on Oct 2.
+            try await signal("a", version: "13.8", at: "2026-10-01T02:59:59.999Z", on: app)
+            try await signal("b", version: "13.8", at: "2026-10-01T03:00:00.000Z", on: app)
+            try await signal("c", version: "13.7", at: "2026-10-01T12:15:00.000Z", on: app)
+            try await signal("d", version: "13.8", at: "2026-10-02T02:59:59.999Z", on: app)
+            try await signal("e", version: "13.8", at: "2026-10-02T03:00:00.000Z", on: app)
+
+            try await app.testing().test(.GET, "api/v4/version-signals-hourly/2026-10-01?utcOffsetMinutes=-180", headers: .admin) { res async throws in
+                #expect(res.status == .ok)
+                let response = try res.content.decode(VersionSignalsHourlyResponse.self)
+                #expect(response.date == "2026-10-01")
+                #expect(response.hours.map(\.hour) == Array(0...23))
+                let nonEmpty = response.hours.filter { !$0.versions.isEmpty }
+                #expect(nonEmpty.map { "\($0.hour): " + $0.versions.map { "\($0.appVersion) \($0.uniqueUsers)" }.joined(separator: ", ") } == [
+                    "0: 13.8 1",
+                    "9: 13.7 1",
+                    "23: 13.8 1"
+                ])
+                #expect(response.dayTotals.map { "\($0.appVersion) \($0.uniqueUsers)" } == ["13.8 2", "13.7 1"])
+            }
+        }
+    }
+
+    @Test func `Version signals hourly handles offsets that aren't whole hours`() async throws {
+        try await withTestApp { app in
+            // India is UTC+5:30, so its Oct 1 starts at 18:30 UTC on Sep 30.
+            try await signal("a", version: "13.8", at: "2026-09-30T18:29:59.999Z", on: app)
+            try await signal("b", version: "13.8", at: "2026-09-30T18:30:00.000Z", on: app)
+
+            try await app.testing().test(.GET, "api/v4/version-signals-hourly/2026-10-01?utcOffsetMinutes=330", headers: .admin) { res async throws in
+                let response = try res.content.decode(VersionSignalsHourlyResponse.self)
+                #expect(response.hours.filter { !$0.versions.isEmpty }.map(\.hour) == [0])
+                #expect(response.dayTotals.map(\.uniqueUsers) == [1])
+            }
+        }
+    }
+
+    @Test(arguments: ["", "abc", "1.5", "-721", "841", "-180 minutes"])
+    func `Version signals hourly rejects a bad UTC offset`(offset: String) async throws {
+        try await withTestApp { app in
+            let query = offset.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? offset
+            try await app.testing().test(.GET, "api/v4/version-signals-hourly/2026-10-01?utcOffsetMinutes=\(query)", headers: .admin) { res async in
+                #expect(res.status == .badRequest)
+            }
+        }
+    }
+
     @Test func `Version signals hourly is empty for a day without signals`() async throws {
         try await withTestApp { app in
             try await app.testing().test(.GET, "api/v4/version-signals-hourly/2026-10-01", headers: .admin) { res async throws in
