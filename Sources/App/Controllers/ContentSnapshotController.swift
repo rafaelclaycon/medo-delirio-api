@@ -21,6 +21,9 @@ struct ContentSnapshot: Content {
     let authors: [Author]
     let songs: [Song]
     let musicGenres: [MusicGenre]
+    /// Sounds and songs in the lists above whose file was replaced after they were added. The
+    /// app ships some files in its bundle, and a replaced one must be downloaded instead.
+    let replacedFileIds: [String]
 }
 
 struct ContentSnapshotController {
@@ -54,12 +57,21 @@ struct ContentSnapshotController {
                 .all()
                 .filter { !unpublished.contains($0.id?.uuidString ?? "") }
 
+            let contentIds = Set(content.compactMap { $0.id?.uuidString })
+            let replacedFileIds = try await UpdateEvent.query(on: db)
+                .filter(\.$eventType == .fileUpdated)
+                .filter(\.$visible == true)
+                .all(\.$contentId)
+                .map { $0.uppercased() }
+                .filter { contentIds.contains($0) }
+
             return ContentSnapshot(
                 cursor: cursor,
                 sounds: content.filter { $0.contentType == .sound }.map(Sound.init(content:)),
                 authors: authors,
                 songs: content.filter { $0.contentType == .song }.map(Song.init(content:)),
-                musicGenres: musicGenres
+                musicGenres: musicGenres,
+                replacedFileIds: Array(Set(replacedFileIds)).sorted()
             )
         }
     }

@@ -85,7 +85,8 @@ struct ContentSnapshotControllerTests {
         try await withTestApp { app in
             let json = try await snapshot(app)
             // A nil cursor is left out of the JSON, which the app reads as nil.
-            #expect(Set(json.keys) == ["sounds", "authors", "songs", "musicGenres"])
+            #expect(Set(json.keys) == ["sounds", "authors", "songs", "musicGenres", "replacedFileIds"])
+            #expect((json["replacedFileIds"] as? [String])?.isEmpty == true)
             #expect(ids(json, "sounds").isEmpty)
             #expect(ids(json, "authors").isEmpty)
             #expect(ids(json, "songs").isEmpty)
@@ -191,6 +192,26 @@ struct ContentSnapshotControllerTests {
             #expect(ids(json, "sounds") == [contentId])
             let event = try #require(try await UpdateEvent.find(UUID(uuidString: eventId), on: app.db))
             #expect(json["cursor"] as? String == event.dateTime)
+        }
+    }
+
+    @Test func `Replaced files are listed once, only for content in the snapshot`() async throws {
+        try await withTestApp { app in
+            let replacedSound = try await createContent(title: "Trocado", on: app)
+            let replacedSong = try await createContent(title: "Música trocada", contentType: .song, on: app)
+            let untouched = try await createContent(title: "Intocado", on: app)
+            let deleted = try await createContent(title: "Apagado", isHidden: true, on: app)
+            try await createEvent(contentId: replacedSound, dateTime: "2026-10-01T10:00:00.000Z", eventType: .fileUpdated, on: app)
+            try await createEvent(contentId: replacedSound, dateTime: "2026-10-02T10:00:00.000Z", eventType: .fileUpdated, on: app)
+            try await createEvent(contentId: replacedSong, dateTime: "2026-10-03T10:00:00.000Z", mediaType: .song, eventType: .fileUpdated, on: app)
+            try await createEvent(contentId: untouched, dateTime: "2026-10-04T10:00:00.000Z", eventType: .metadataUpdated, on: app)
+            try await createEvent(contentId: untouched, dateTime: "2026-10-05T10:00:00.000Z", eventType: .fileUpdated, visible: false, on: app)
+            try await createEvent(contentId: deleted, dateTime: "2026-10-06T10:00:00.000Z", eventType: .fileUpdated, on: app)
+
+            let json = try await snapshot(app)
+            let replaced = try #require(json["replacedFileIds"] as? [String])
+            #expect(replaced.count == 2)
+            #expect(Set(replaced) == [replacedSound.uuidString, replacedSong.uuidString])
         }
     }
 
