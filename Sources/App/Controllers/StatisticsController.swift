@@ -1261,6 +1261,36 @@ extension StatisticsController {
 
     // MARK: - Episode Analytics
 
+    /// GET /api/v4/latest-episodes?limit=10
+    ///
+    /// The podcast's newest episodes, newest first, from what the RSS polling stored.
+    /// `limit` goes from 1 to 50, 10 when left out.
+    func getLatestEpisodesHandlerV4(req: Request) async throws -> [LatestEpisode] {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
+            throw Abort(.forbidden)
+        }
+        var limit = 10
+        if let raw = req.query[String.self, at: "limit"] {
+            guard let value = Int(raw), (1...50).contains(value) else {
+                throw Abort(.badRequest, reason: "limit must be a whole number from 1 to 50.")
+            }
+            limit = value
+        }
+
+        // SQLite sorts NULL as the smallest value, so episodes without a date come last.
+        let episodes = try await Episode.query(on: req.db)
+            .sort(\.$pubDate, .descending)
+            .limit(limit)
+            .all()
+        return episodes.map { episode in
+            LatestEpisode(
+                id: episode.id ?? "",
+                title: episode.title,
+                pubDate: episode.pubDate?.iso8601withFractionalSeconds
+            )
+        }
+    }
+
     func getEpisodeAnalyticsHandlerV4(req: Request) async throws -> EpisodeAnalyticsResponse {
         guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
             throw Abort(.forbidden)
@@ -2411,6 +2441,7 @@ extension StatisticsController: RouteCollection {
 
         // Episode Analytics
         v4.get("episode-analytics", use: getEpisodeAnalyticsHandlerV4)
+        v4.get("latest-episodes", use: getLatestEpisodesHandlerV4)
         v4.get("episode-play-count-stats-all-time", use: getEpisodePlayCountStatsAllTimeHandlerV4)
         v4.get("episode-play-count-stats-from", ":date", use: getEpisodePlayCountStatsFromHandlerV4)
         v4.get("episode-play-count-stats-from-to", ":firstDate", ":secondDate", use: getEpisodePlayCountStatsFromToHandlerV4)

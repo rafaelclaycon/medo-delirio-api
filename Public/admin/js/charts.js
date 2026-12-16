@@ -255,17 +255,40 @@ export function lineChart(points, { label, slot = 's1', height = 220, formatY = 
  * A line per series over the same x steps.
  *
  * @param steps `[{ t, tick, title }]`
- * @param series `[{ name, slot, values }]`, `values` in the order of `steps`.
+ * @param series `[{ name, slot, values }]`, `values` in the order of `steps`. A `null`
+ *   value is a step the series has no number for: the line skips it.
+ * @param options.formatValue the numbers in the tooltip and the table.
+ * @param options.formatY the axis labels, `compact` numbers unless given.
  */
-export function multiLineChart(steps, series, { label, height = 220, formatValue = compact, firstColumn = 'Data' }) {
+export function multiLineChart(steps, series, {
+    label, height = 220, formatValue = compact, formatY = compact, wholeNumbers = true, firstColumn = 'Data',
+}) {
     const { plot, svg, tip } = chartFrame(label);
+    // Past a month and a half of points, dots crowd the line more than they help.
+    const dots = steps.length <= 45;
+    const has = (value) => value !== null && value !== undefined;
 
     responsive(plot, (width) => {
-        const peak = Math.max(...series.flatMap((item) => item.values));
-        const frame = axes(width, height, ticksUpTo(peak), compact);
+        const peak = Math.max(0, ...series.flatMap((item) => item.values.filter(has)));
+        const frame = axes(width, height, ticksUpTo(peak, { wholeNumbers }), formatY);
         const x = linear(steps[0].t, steps[steps.length - 1].t, frame.x0, frame.x1);
         const xs = steps.map((step) => x(step.t));
         const cross = s('line', { class: 'crosshair', y1: frame.y0, y2: frame.y1, visibility: 'hidden' });
+
+        /** The series as one path per unbroken run of numbers. */
+        const runs = (values) => {
+            const out = [];
+            let run = [];
+            values.forEach((value, i) => {
+                if (has(value)) run.push([xs[i], frame.y(value)]);
+                else if (run.length) {
+                    out.push(run);
+                    run = [];
+                }
+            });
+            if (run.length) out.push(run);
+            return out;
+        };
 
         svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
         svg.setAttribute('height', height);
@@ -274,8 +297,10 @@ export function multiLineChart(steps, series, { label, height = 220, formatValue
             xLabels(xs, steps.map((step) => step.tick), frame.y1, frame),
             cross,
             series.map((item) => [
-                s('path', { class: `line stroke-${item.slot}`, d: path(item.values.map((value, i) => [xs[i], frame.y(value)])) }),
-                item.values.map((value, i) => s('circle', { class: `dot fill-${item.slot}`, cx: xs[i], cy: frame.y(value), r: 4 })),
+                runs(item.values).map((run) => s('path', { class: `line stroke-${item.slot}`, d: path(run) })),
+                dots ? item.values.map((value, i) => (has(value)
+                    ? s('circle', { class: `dot fill-${item.slot}`, cx: xs[i], cy: frame.y(value), r: 4 })
+                    : null)) : null,
             ]),
             selectAlongX(svg, frame, xs, (i) => {
                 cross.setAttribute('visibility', 'visible');
@@ -283,7 +308,8 @@ export function multiLineChart(steps, series, { label, height = 220, formatValue
                 cross.setAttribute('x2', xs[i]);
                 tip.show(xs[i], frame.y0, {
                     title: steps[i].title,
-                    rows: [...series]
+                    rows: series
+                        .filter((item) => has(item.values[i]))
                         .sort((a, b) => b.values[i] - a.values[i])
                         .map((item) => ({ slot: item.slot, value: formatValue(item.values[i]), name: item.name })),
                 });
@@ -299,7 +325,7 @@ export function multiLineChart(steps, series, { label, height = 220, formatValue
         legend(series, 'key-line'),
         tableView(
             [firstColumn, ...series.map((item) => item.name)],
-            steps.map((step, i) => [step.title, ...series.map((item) => formatValue(item.values[i]))]),
+            steps.map((step, i) => [step.title, ...series.map((item) => (has(item.values[i]) ? formatValue(item.values[i]) : '–'))]),
         ),
     );
 }
@@ -312,7 +338,9 @@ export function multiLineChart(steps, series, { label, height = 220, formatValue
  * @param steps `[{ tick, title }]`, one per column, evenly spaced.
  * @param series `[{ name, slot, values }]`, drawn bottom to top in this order.
  */
-export function stackedColumnChart(steps, series, { label, height = 220, formatValue = compact, firstColumn = '', totalLabel = 'no total' }) {
+export function stackedColumnChart(steps, series, { label, height = 220, formatValue = compact, firstColumn = '', totalLabel = 'no total', labelGap = 40 }) {
+    // One series is plain columns: no legend, and its total is the value itself.
+    const single = series.length === 1;
     const { plot, svg, tip } = chartFrame(label);
     const totals = steps.map((_, i) => series.reduce((sum, item) => sum + item.values[i], 0));
 
@@ -342,7 +370,7 @@ export function stackedColumnChart(steps, series, { label, height = 220, formatV
         svg.setAttribute('height', height);
         put(svg,
             frame.grid,
-            xLabels(xs, steps.map((step) => step.tick), frame.y1, frame, 40),
+            xLabels(xs, steps.map((step) => step.tick), frame.y1, frame, labelGap),
             highlight,
             columns,
             selectAlongX(svg, frame, xs, (i) => {
@@ -354,7 +382,7 @@ export function stackedColumnChart(steps, series, { label, height = 220, formatV
                         .filter((item) => item.values[i] > 0)
                         .sort((a, b) => b.values[i] - a.values[i])
                         .map((item) => ({ slot: item.slot, value: formatValue(item.values[i]), name: item.name })),
-                    footer: `${formatValue(totals[i])} ${totalLabel}`,
+                    footer: single ? null : `${formatValue(totals[i])} ${totalLabel}`,
                 });
             }, () => {
                 highlight.setAttribute('visibility', 'hidden');
@@ -365,11 +393,13 @@ export function stackedColumnChart(steps, series, { label, height = 220, formatV
 
     return h('div', { class: 'chart' },
         plot,
-        legend(series, 'key-box'),
-        tableView(
-            [firstColumn, ...series.map((item) => item.name), 'Total'],
-            steps.map((step, i) => [step.title, ...series.map((item) => formatValue(item.values[i])), formatValue(totals[i])]),
-        ),
+        single ? null : legend(series, 'key-box'),
+        single
+            ? tableView([firstColumn, series[0].name], steps.map((step, i) => [step.title, formatValue(totals[i])]))
+            : tableView(
+                [firstColumn, ...series.map((item) => item.name), 'Total'],
+                steps.map((step, i) => [step.title, ...series.map((item) => formatValue(item.values[i])), formatValue(totals[i])]),
+            ),
     );
 }
 
@@ -410,5 +440,40 @@ export function rankedBars(rows, { slot = 's1', numbered = false } = {}) {
                 ? h('button', { type: 'button', class: 'ranked-row', onClick: row.onSelect }, content)
                 : h('div', { class: 'ranked-row' }, content));
         }),
+    );
+}
+
+// MARK: - Stacked bars
+
+/**
+ * A row per name with one bar split by series: what a total is made of, for names too
+ * long to sit under columns. Each row shows its total; the parts are in the tooltip of
+ * each segment and in the table.
+ *
+ * @param rows `[{ name, values }]`, `values` in the order of `series`.
+ * @param series `[{ name, slot }]`
+ */
+export function stackedBars(rows, series, { formatValue = compact, firstColumn = '' } = {}) {
+    const totals = rows.map((row) => row.values.reduce((sum, value) => sum + value, 0));
+    const max = Math.max(1, ...totals);
+    return h('div', { class: 'chart' },
+        h('ol', { class: 'ranked' },
+            rows.map((row, i) => h('li', null, h('div', { class: 'ranked-row' },
+                h('span', { class: 'ranked-name' }, row.name),
+                h('span', { class: 'ranked-value' }, h('strong', null, formatValue(totals[i]))),
+                h('span', { class: 'ranked-track stacked' },
+                    series.map((item, j) => (row.values[j] > 0 ? h('span', {
+                        class: `ranked-fill bg-${item.slot}`,
+                        title: `${item.name}: ${formatValue(row.values[j])}`,
+                        vars: { '--share': `${(row.values[j] / max) * 100}%` },
+                    }) : null)),
+                ),
+            ))),
+        ),
+        legend(series, 'key-box'),
+        tableView(
+            [firstColumn, ...series.map((item) => item.name), 'Total'],
+            rows.map((row, i) => [row.name, ...row.values.map(formatValue), formatValue(totals[i])]),
+        ),
     );
 }

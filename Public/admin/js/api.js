@@ -69,4 +69,16 @@ export const api = {
         if (!response.ok) throw new ApiError(response.status, `O servidor respondeu ${response.status}.`);
         return response.json();
     },
+
+    /** JSON from this site outside the API, like `/transcripts/v1/manifest.json`. */
+    async getFile(path) {
+        let response;
+        try {
+            response = await fetch(path, { credentials: 'omit', headers: { Accept: 'application/json' } });
+        } catch {
+            throw new ApiError(0, 'Sem conexão com o servidor.');
+        }
+        if (!response.ok) throw new ApiError(response.status, `O servidor respondeu ${response.status}.`);
+        return response.json();
+    },
 };

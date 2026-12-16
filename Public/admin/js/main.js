@@ -2,6 +2,8 @@
 
 import { api, SIGNED_OUT } from './api.js';
 import { h, put } from './dom.js';
+import { featuresPage } from './features.js';
+import { foldersPage } from './folders.js';
 import { overviewPage } from './overview.js';
 
 // The server already refuses to be framed (AdminPageHeadersMiddleware). This covers a
@@ -13,7 +15,15 @@ if (window.top !== window.self) {
 /** Every screen of the admin. A new one only needs an entry here. */
 const SCREENS = [
     { id: 'overview', section: 'Estatísticas', title: 'Visão Geral', page: overviewPage },
+    { id: 'features', section: 'Estatísticas', title: 'Por Funcionalidade', page: featuresPage },
+    { id: 'folders', section: 'Estatísticas', title: 'Pesquisa de Pastas', page: foldersPage },
 ];
+
+/** The screen the address names, or the first one. */
+function screenInAddress() {
+    const id = window.location.hash.slice(1);
+    return SCREENS.find((item) => item.id === id) ?? SCREENS[0];
+}
 
 const root = document.getElementById('app');
 /** The page on screen: `{ el, destroy() }`. */
@@ -22,6 +32,7 @@ let currentPage = null;
 function leavePage() {
     currentPage?.destroy();
     currentPage = null;
+    shell = null;
 }
 
 function showLogin(message) {
@@ -63,17 +74,14 @@ function showLogin(message) {
     password.focus();
 }
 
+/** The bar across the top and the page under it. */
+let shell = null;
+
 function showAdmin() {
     leavePage();
-    const screen = SCREENS[0];
 
-    const nav = h('nav', { class: 'nav', 'aria-label': 'Telas' },
-        SCREENS.map((item) => h('a', {
-            href: `#${item.id}`,
-            class: 'nav-link',
-            'aria-current': item === screen ? 'page' : null,
-        }, item.title)),
-    );
+    const links = SCREENS.map((item) => h('a', { href: `#${item.id}`, class: 'nav-link' }, item.title));
+    const nav = h('nav', { class: 'nav', 'aria-label': 'Telas' }, links);
     const signOut = h('button', {
         type: 'button', class: 'button',
         onClick: async () => {
@@ -81,21 +89,41 @@ function showAdmin() {
             showLogin();
         },
     }, 'Sair');
+    const slot = h('div', { class: 'screen' });
 
-    currentPage = screen.page();
     put(root,
         h('header', { class: 'topbar' },
             // The name is hidden on a phone, so the link carries it.
-            h('a', { class: 'brand', href: '#overview', 'aria-label': 'Medo e Delírio · Admin' },
+            h('a', { class: 'brand', href: `#${SCREENS[0].id}`, 'aria-label': 'Medo e Delírio · Admin' },
                 h('img', { src: '/images/favicon.png', alt: '', width: 28, height: 28 }),
                 h('span', null, 'Medo e Delírio · Admin'),
             ),
             nav,
             signOut,
         ),
-        currentPage.el,
+        slot,
     );
+    shell = { links, slot };
+    showScreen();
 }
+
+function showScreen() {
+    if (!shell) return;
+    const screen = screenInAddress();
+    currentPage?.destroy();
+    SCREENS.forEach((item, i) => {
+        if (item === screen) shell.links[i].setAttribute('aria-current', 'page');
+        else shell.links[i].removeAttribute('aria-current');
+    });
+    // On a phone the links scroll sideways: keep the current one in sight.
+    shell.links[SCREENS.indexOf(screen)].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    document.title = `${screen.title} · Medo e Delírio · Admin`;
+    currentPage = screen.page();
+    put(shell.slot, currentPage.el);
+    window.scrollTo(0, 0);
+}
+
+window.addEventListener('hashchange', showScreen);
 
 // Any admin route answering "not logged in" lands here, whichever page asked.
 window.addEventListener(SIGNED_OUT, () => {

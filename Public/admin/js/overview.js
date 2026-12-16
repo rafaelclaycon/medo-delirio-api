@@ -5,8 +5,7 @@ import { api } from './api.js';
 import { lineChart, multiLineChart, rankedBars, stackedColumnChart, MAX_SERIES, OTHER } from './charts.js';
 import { add, h, put } from './dom.js';
 import * as fmt from './format.js';
-
-const REFRESH_EVERY = 10 * 60 * 1000;
+import { empty, screen, section, segmented, sheet, source, tile } from './page.js';
 
 // MARK: - What MedoHelper knows that the API doesn't
 
@@ -94,81 +93,6 @@ function timezoneRegion(timezone) {
     if (/AMERICA|NEW_YORK|LOS_ANGELES/.test(tz)) return 'Américas';
     if (/ASIA|TOKYO|BEIJING/.test(tz)) return 'Ásia';
     return '';
-}
-
-// MARK: - Loading
-
-/** One request shared by every card that shows part of its answer. */
-function source(fetcher) {
-    let promise;
-    return {
-        get: () => (promise ??= fetcher()),
-        reset() {
-            promise = undefined;
-        },
-    };
-}
-
-/**
- * A piece of the page that loads by itself: its own "carregando", its own error with a
- * retry, and on a refresh it keeps what it shows, dimmed, until the new numbers arrive.
- *
- * @param render `(data, body, section)` fills `body`.
- * @param options.plain no card around it and no heading (the rows of big numbers).
- */
-function section(title, from, render, { plain = false, note } = {}) {
-    const heading = h('h3', null, title);
-    const body = h('div', { class: 'section-body' });
-    const el = h('section', { class: plain ? 'plain' : 'card' },
-        plain ? null : h('header', { class: 'card-head' }, heading, note ? h('p', { class: 'note' }, note) : null),
-        body,
-    );
-
-    let request = 0;
-    let filled = false;
-    const self = {
-        el,
-        from,
-        retry: () => self.reload(),
-        setTitle: (text) => {
-            heading.textContent = text;
-        },
-        async reload() {
-            const mine = ++request;
-            if (filled) el.classList.add('refreshing');
-            else put(body, h('p', { class: 'placeholder' }, 'Carregando…'));
-
-            try {
-                const data = await from.get();
-                if (mine !== request) return;
-                put(body);
-                render(data, body, self);
-                filled = true;
-            } catch (error) {
-                if (mine !== request) return;
-                filled = false;
-                put(body, h('p', { class: 'placeholder' },
-                    `Não deu para carregar. ${error.message} `,
-                    h('button', { type: 'button', class: 'button small', onClick: () => self.retry() }, 'Tentar de novo'),
-                ));
-            } finally {
-                if (mine === request) el.classList.remove('refreshing');
-            }
-        },
-    };
-    return self;
-}
-
-function tile(label, value, caption) {
-    return h('div', { class: 'tile' },
-        h('p', { class: 'tile-label' }, label),
-        h('p', { class: 'tile-value' }, value),
-        caption ? h('p', { class: 'tile-caption' }, caption) : null,
-    );
-}
-
-function empty(text) {
-    return h('p', { class: 'placeholder' }, text);
 }
 
 // MARK: - Version colors
@@ -261,19 +185,10 @@ export function overviewPage() {
         add(body, tile(period.title, fmt.int(data.activeUsers)));
     }, { plain: true });
 
-    const periodPicker = h('fieldset', { class: 'segmented' },
-        h('legend', { class: 'visually-hidden' }, 'Período dos usuários ativos'),
-        PERIODS.map((item) => h('label', null,
-            h('input', {
-                type: 'radio', name: 'period', value: item.id, checked: item === period,
-                onChange: () => {
-                    period = item;
-                    reload(sources.active);
-                },
-            }),
-            h('span', null, item.label),
-        )),
-    );
+    const periodPicker = segmented('Período dos usuários ativos', 'period', PERIODS, period.id, (id) => {
+        period = PERIODS.find((item) => item.id === id);
+        page.reload(sources.active);
+    });
 
     const daily = section('Usuários nos últimos 30 dias', sources.daily, (data, body) => {
         if (data.length === 0) return add(body, empty('Sem dados.'));
@@ -301,17 +216,39 @@ export function overviewPage() {
         const versions = data.top_ios_versions.filter((v) => !BOGUS_IOS_VERSIONS.has(v.major_version));
         if (versions.length === 0) return add(body, empty('Sem dados.'));
         const total = versions.reduce((sum, v) => sum + v.count, 0);
-        add(body, rankedBars(versions.map((v) => ({
-            name: `iOS ${v.major_version}`,
-            amount: v.count,
-            value: fmt.int(v.count),
-            detail: `(${fmt.pct(fmt.share(v.count, total))})`,
-            onSelect: () => historyDialog(dialogs, {
-                title: `iOS ${v.major_version}`,
-                path: `v3/ios-version-history/${encodeURIComponent(v.major_version)}`,
-            }),
-        }))));
-    }, { note: 'Clique em uma versão para ver a evolução mês a mês.' });
+        add(body,
+            rankedBars(versions.map((v) => ({
+                name: `iOS ${v.major_version}`,
+                amount: v.count,
+                value: fmt.int(v.count),
+                detail: `(${fmt.pct(fmt.share(v.count, total))})`,
+                onSelect: () => iosVersionDialog(dialogs, v.major_version),
+            }))),
+            h('div', { class: 'actions' },
+                h('button', {
+                    type: 'button', class: 'button small',
+                    onClick: () => combinedDialog(dialogs, 'Todas as versões do iOS', versions.map((v) => ({
+                        name: `iOS ${v.major_version}`, path: `v3/ios-version-history/${encodeURIComponent(v.major_version)}`,
+                    }))),
+                }, 'Ver todas combinadas'),
+                h('button', {
+                    type: 'button', class: 'button small',
+                    onClick: () => searchDialog(dialogs, {
+                        title: 'Buscar versão do iOS',
+                        subtitle: 'Qualquer versão que o servidor já viu, não só as do topo.',
+                        listPath: 'v3/all-ios-versions',
+                        placeholder: 'Escolha uma versão…',
+                        groups: (names) => [{
+                            label: null,
+                            models: names.filter((name) => !BOGUS_IOS_VERSIONS.has(name)).sort((a, b) => Number(b) - Number(a)),
+                        }],
+                        itemTitle: (name) => `iOS ${name}`,
+                        historyPath: (name) => `v3/ios-version-history/${encodeURIComponent(name)}`,
+                    }),
+                }, 'Buscar versão'),
+            ),
+        );
+    }, { note: 'Clique em uma versão para ver a evolução mês a mês e os aparelhos que a usam.' });
 
     const deviceModels = section('Modelos de dispositivo', sources.devices, (data, body) => {
         const models = data.top_device_models;
@@ -334,13 +271,33 @@ export function overviewPage() {
                     }),
                 })), { numbered: true }),
                 h('p', { class: 'note' }, `Os ${visible.length} modelos exibidos representam ${fmt.pct(visibleShare)} do total.`),
-                models.length > 5 ? h('button', {
-                    type: 'button', class: 'button small',
-                    onClick: () => {
-                        showAll = !showAll;
-                        draw();
-                    },
-                }, showAll ? 'Mostrar menos' : 'Mostrar mais') : null,
+                h('div', { class: 'actions' },
+                    models.length > 5 ? h('button', {
+                        type: 'button', class: 'button small',
+                        onClick: () => {
+                            showAll = !showAll;
+                            draw();
+                        },
+                    }, showAll ? 'Mostrar menos' : 'Mostrar mais') : null,
+                    h('button', {
+                        type: 'button', class: 'button small',
+                        onClick: () => combinedDialog(dialogs, `Os ${visible.length} modelos exibidos`, visible.map((m) => ({
+                            name: m.model_name, path: `v3/device-model-history/${encodeURIComponent(m.model_name)}`,
+                        }))),
+                    }, 'Ver todos combinados'),
+                    h('button', {
+                        type: 'button', class: 'button small',
+                        onClick: () => searchDialog(dialogs, {
+                            title: 'Buscar modelo',
+                            subtitle: 'Qualquer modelo que o servidor já viu, não só os do topo.',
+                            listPath: 'v3/all-device-model-names',
+                            placeholder: 'Escolha um modelo…',
+                            groups: groupDeviceModels,
+                            itemTitle: (name) => name,
+                            historyPath: (name) => `v3/device-model-history/${encodeURIComponent(name)}`,
+                        }),
+                    }, 'Buscar modelo'),
+                ),
             );
         };
         draw();
@@ -490,39 +447,20 @@ export function overviewPage() {
 
     // Wiring
 
-    const sections = [unique, active, daily, iosVersions, deviceModels, deviceTypes, timezones, watch, navigation, latest, hourly, distribution, trend];
-    // A retry asks the server again, for every card that shows the same answer.
-    for (const item of sections) item.retry = () => reload(item.from);
-
-    function reload(from) {
-        from.reset();
-        for (const item of sections) {
-            if (item.from === from) item.reload();
-        }
-    }
-
-    const updated = h('span', { class: 'note' });
-    function reloadAll() {
-        for (const from of Object.values(sources)) from.reset();
-        for (const item of sections) item.reload();
-        updated.textContent = `Atualizado às ${fmt.time(new Date())}`;
-    }
+    const page = screen('Visão Geral', Object.values(sources),
+        [unique, active, daily, iosVersions, deviceModels, deviceTypes, timezones, watch, navigation, latest, hourly, distribution, trend]);
 
     const datePicker = h('input', {
         type: 'date', value: rolloutDate, max: rolloutDate, 'aria-label': 'Dia da adoção por hora',
         onChange: (event) => {
             if (!event.target.value) return;
             rolloutDate = event.target.value;
-            reload(hourly.from);
+            page.reload(hourly.from);
         },
     });
 
     const el = h('main', { class: 'page' },
-        h('header', { class: 'page-head' },
-            h('h1', null, 'Visão Geral'),
-            updated,
-            h('button', { type: 'button', class: 'button', onClick: reloadAll }, 'Atualizar'),
-        ),
+        page.head,
         unique.el,
         h('div', { class: 'columns' },
             h('div', { class: 'column' },
@@ -549,17 +487,19 @@ export function overviewPage() {
         dialogs,
     );
 
-    reloadAll();
-    const timer = setInterval(reloadAll, REFRESH_EVERY);
-    return {
-        el,
-        destroy() {
-            clearInterval(timer);
-        },
-    };
+    page.start();
+    return { el, destroy: page.stop };
 }
 
 // MARK: - History of one iOS version or device model
+
+/** Devices whose last iOS is this one, as `lastSupportedIOSVersion` in MedoHelper. */
+const LAST_IOS_FOR = {
+    15: ['iPhone 6s', 'iPhone 6s Plus', 'iPhone 7', 'iPhone 7 Plus', 'iPhone SE'],
+    16: ['iPhone 8', 'iPhone 8 Plus', 'iPhone X'],
+    18: ['iPhone XR', 'iPhone XS', 'iPhone XS Max'],
+    26: ['iPhone 11', 'iPhone 11 Pro', 'iPhone 11 Pro Max', 'iPhone SE (2nd generation)'],
+};
 
 /** A straight line through the points, by least squares. */
 function trendOf(points) {
@@ -581,26 +521,13 @@ function trendOf(points) {
     });
 }
 
-function historyDialog(parent, { title, path }) {
-    const body = h('div', { class: 'section-body' }, empty('Carregando…'));
-    const dialog = h('dialog', { class: 'sheet', 'aria-label': title },
-        h('header', { class: 'card-head' },
-            h('h2', null, title),
-            h('p', { class: 'note' }, '% do total de usuários ao longo do tempo'),
-            h('button', { type: 'button', class: 'button small close', onClick: () => dialog.close() }, 'Fechar'),
-        ),
-        body,
-    );
-    dialog.addEventListener('close', () => dialog.remove());
-    // A click on the backdrop lands on the dialog itself, not on what's inside it.
-    dialog.addEventListener('click', (event) => {
-        if (event.target === dialog) dialog.close();
-    });
-    add(parent, dialog);
-    dialog.showModal();
+const percentAxis = (value) => `${value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 
+/** Loads `path` and draws one history into `body`: % of all users per month. */
+function historyChart(body, { title, path }) {
+    put(body, empty('Carregando…'));
     api.get(path).then(({ history }) => {
-        if (!dialog.isConnected) return;
+        if (!body.isConnected) return;
         if (history.length === 0) return put(body, empty('Sem dados históricos.'));
 
         const months = history.map((month) => {
@@ -624,7 +551,7 @@ function historyDialog(parent, { title, path }) {
                         label: `${title}: % do total de usuários por mês`,
                         height: 260,
                         wholeNumbers: false,
-                        formatY: (value) => `${value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`,
+                        formatY: percentAxis,
                         reference: middle > 0 ? { y: nearest.y, label: `Mediana: ${fmt.int(middle)} usuários` } : null,
                         trend: showTrend ? trend : null,
                         table: {
@@ -647,6 +574,192 @@ function historyDialog(parent, { title, path }) {
         };
         draw();
     }).catch((error) => {
-        if (dialog.isConnected) put(body, empty(`Não deu para carregar. ${error.message}`));
+        if (body.isConnected) put(body, empty(`Não deu para carregar. ${error.message}`));
+    });
+}
+
+function historyDialog(parent, { title, path }) {
+    const body = h('div', { class: 'section-body' });
+    sheet(parent, title, '% do total de usuários ao longo do tempo', body);
+    historyChart(body, { title, path });
+}
+
+/**
+ * Lines of several histories on one chart, from `[{ name, history }]` where `history`
+ * is `[{ month, count, total }]`. The seven largest in the latest month get a color;
+ * the rest are added up as "Outras".
+ */
+function combinedHistoryChart(histories, label, { foldRest = true } = {}) {
+    const months = [...new Set(histories.flatMap((item) => item.history.map((m) => m.month)))].sort();
+    const totals = new Map();
+    for (const item of histories) {
+        for (const m of item.history) totals.set(m.month, Math.max(totals.get(m.month) ?? 0, m.total));
+    }
+    // Months before anyone was counted say nothing.
+    const counted = months.filter((month) => (totals.get(month) ?? 0) > 0);
+    if (counted.length === 0) return empty('Sem dados históricos.');
+
+    const countIn = (item, month) => item.history.find((m) => m.month === month)?.count ?? null;
+    const last = counted[counted.length - 1];
+    const ranked = [...histories].sort((a, b) => (countIn(b, last) ?? 0) - (countIn(a, last) ?? 0));
+    const shown = ranked.slice(0, MAX_SERIES);
+    const rest = ranked.slice(MAX_SERIES);
+
+    const series = shown.map((item, i) => ({
+        name: item.name,
+        slot: `s${i + 1}`,
+        values: counted.map((month) => {
+            const count = countIn(item, month);
+            return count === null ? null : fmt.share(count, totals.get(month));
+        }),
+    }));
+    // A long tail drawn as one line can dwarf every line it hides: then it's a sentence instead.
+    let restNote = null;
+    if (rest.length && !foldRest) {
+        const restCount = rest.reduce((sum, item) => sum + (countIn(item, last) ?? 0), 0);
+        restNote = h('p', { class: 'note' },
+            `Os outros ${rest.length} modelos somam ${fmt.pct(fmt.share(restCount, totals.get(last)))} em ${fmt.monthLong(fmt.parseMonth(last))}.`);
+    } else if (rest.length) {
+        series.push({
+            name: `Outras (${rest.length})`,
+            slot: OTHER,
+            values: counted.map((month) => fmt.share(rest.reduce((sum, item) => sum + (countIn(item, month) ?? 0), 0), totals.get(month))),
+        });
+    }
+
+    return [
+        multiLineChart(
+            counted.map((month) => {
+                const when = fmt.parseMonth(month);
+                return { t: when.getTime(), tick: fmt.monthShort(when), title: fmt.monthLong(when) };
+            }),
+            series,
+            { label, height: 280, formatValue: fmt.pct, formatY: percentAxis, wholeNumbers: false, firstColumn: 'Mês' },
+        ),
+        restNote,
+    ];
+}
+
+/** "Ver todos combinados": every history in `items` (`[{ name, path }]`) on one chart. */
+function combinedDialog(parent, title, items) {
+    const body = h('div', { class: 'section-body' }, empty('Carregando…'));
+    sheet(parent, title, '% do total de usuários ao longo do tempo', body);
+    Promise.all(items.map(async (item) => ({ name: item.name, history: (await api.get(item.path)).history })))
+        .then((histories) => {
+            if (body.isConnected) put(body, combinedHistoryChart(histories, title));
+        })
+        .catch((error) => {
+            if (body.isConnected) put(body, empty(`Não deu para carregar. ${error.message}`));
+        });
+}
+
+/** The history of an iOS version, with a second tab for the devices that run it. */
+function iosVersionDialog(parent, major) {
+    const title = `iOS ${major}`;
+    const body = h('div', { class: 'section-body' });
+    let devices;
+
+    const showDevices = () => {
+        put(body, empty('Carregando…'));
+        devices ??= api.get(`v3/ios-version-device-breakdown/${encodeURIComponent(major)}`);
+        devices.then((data) => {
+            if (!body.isConnected) return;
+            const histories = data.devices.map((device) => ({
+                name: device.model_name,
+                // The breakdown has counts only: the share is of this iOS version's users.
+                history: device.history,
+            }));
+            // Each month's total is everyone on this version that month.
+            const totals = new Map();
+            for (const item of histories) {
+                for (const m of item.history) totals.set(m.month, (totals.get(m.month) ?? 0) + m.count);
+            }
+            for (const item of histories) {
+                item.history = item.history.map((m) => ({ ...m, total: totals.get(m.month) }));
+            }
+            const lastOn = (LAST_IOS_FOR[major] ?? []).filter((name) => histories.some((item) => item.name === name));
+            put(body,
+                combinedHistoryChart(histories, `Aparelhos no iOS ${major}, % por mês`, { foldRest: false }),
+                lastOn.length ? h('p', { class: 'note' }, `O iOS ${major} é a última versão para: ${lastOn.join(', ')}.`) : null,
+            );
+        }).catch((error) => {
+            devices = undefined;
+            if (body.isConnected) put(body, empty(`Não deu para carregar. ${error.message}`));
+        });
+    };
+
+    const tabs = segmented(`Vista do ${title}`, `ios-${major}-view`, [
+        { id: 'trend', label: 'Tendência' },
+        { id: 'devices', label: 'Dispositivos' },
+    ], 'trend', (id) => {
+        if (id === 'trend') historyChart(body, { title, path: `v3/ios-version-history/${encodeURIComponent(major)}` });
+        else showDevices();
+    });
+    tabs.classList.add('compact');
+
+    sheet(parent, title, '% do total de usuários ao longo do tempo', tabs, body);
+    historyChart(body, { title, path: `v3/ios-version-history/${encodeURIComponent(major)}` });
+}
+
+// MARK: - Search
+
+/** Release years of Apple devices, to group the model picker. `DeviceModelSearchSheet`'s table. */
+const DEVICE_YEARS = [
+    [2014, ['iPad Air 2']],
+    [2015, ['iPhone 6s', 'iPhone 6s Plus', 'iPad mini 4', 'iPad Pro (12.9-inch) (1st generation)']],
+    [2016, ['iPhone 7', 'iPhone 7 Plus', 'iPhone SE', 'iPad Pro (9.7-inch)']],
+    [2017, ['iPhone 8', 'iPhone 8 Plus', 'iPhone X', 'iPad (5th generation)', 'iPad Pro (10.5-inch)', 'iPad Pro (12.9-inch) (2nd generation)']],
+    [2018, ['iPhone XR', 'iPhone XS', 'iPhone XS Max', 'iPad (6th generation)', 'iPad Pro (11-inch) (1st generation)', 'iPad Pro (12.9-inch) (3rd generation)']],
+    [2019, ['iPhone 11', 'iPhone 11 Pro', 'iPhone 11 Pro Max', 'iPod touch (7th generation)', 'iPad mini (5th generation)', 'iPad (7th generation)', 'iPad Air (3rd generation)']],
+    [2020, ['iPhone 12', 'iPhone 12 mini', 'iPhone 12 Pro', 'iPhone 12 Pro Max', 'iPhone SE (2nd generation)', 'iPad (8th generation)', 'iPad Air (4th generation)', 'iPad Pro (11-inch) (2nd generation)', 'iPad Pro (12.9-inch) (4th generation)']],
+    [2021, ['iPhone 13', 'iPhone 13 mini', 'iPhone 13 Pro', 'iPhone 13 Pro Max', 'iPad mini (6th generation)', 'iPad (9th generation)', 'iPad Air (5th generation)', 'iPad Pro (11-inch) (3rd generation)', 'iPad Pro (12.9-inch) (5th generation)']],
+    [2022, ['iPhone 14', 'iPhone 14 Plus', 'iPhone 14 Pro', 'iPhone 14 Pro Max', 'iPhone SE (3rd generation)', 'iPad (10th generation)', 'iPad Pro (12.9-inch) (6th generation)', 'iPad Pro (11-inch) (4th generation)']],
+    [2023, ['iPhone 15', 'iPhone 15 Plus', 'iPhone 15 Pro', 'iPhone 15 Pro Max']],
+    [2024, ['iPhone 16', 'iPhone 16 Plus', 'iPhone 16 Pro', 'iPhone 16 Pro Max', 'iPad mini (A17 Pro)', 'iPad Air 11-inch (M2)', 'iPad Air 13-inch (M2)', 'iPad Pro 11-inch (M4)', 'iPad Pro 13-inch (M4)']],
+    [2025, ['iPhone 16e', 'iPhone 17', 'iPhone 17 Pro', 'iPhone 17 Pro Max', 'iPhone Air', 'iPad (A16)', 'iPad Air 11-inch (M3)', 'iPad Air 13-inch (M3)']],
+    [2026, ['iPhone 17e', 'iPhone 18 Pro', 'iPhone 18 Pro Max', 'iPhone Duo']],
+];
+
+/** The model names grouped the way MedoHelper's picker groups them. */
+function groupDeviceModels(names) {
+    const real = names.filter((name) => !name.startsWith('Simulator'));
+    const isOther = (name) => ['Apple TV', 'Apple Vision', 'Mac'].some((prefix) => name.startsWith(prefix));
+    const isRaw = (name) => /^[A-Za-z]+\d+,\d+$/.test(name);
+    const dated = new Set(DEVICE_YEARS.flatMap(([, devices]) => devices));
+    const iPhonesFirst = (a, b) => (a.startsWith('iPhone') !== b.startsWith('iPhone') ? (a.startsWith('iPhone') ? -1 : 1) : a.localeCompare(b));
+
+    const groups = DEVICE_YEARS
+        .map(([year, devices]) => ({ label: String(year), models: real.filter((name) => devices.includes(name)).sort(iPhonesFirst) }));
+    const undated = real.filter((name) => !isOther(name) && !isRaw(name) && !dated.has(name));
+    if (undated.length) groups.unshift({ label: 'Sem ano', models: undated });
+    groups.push({ label: 'Outros', models: real.filter(isOther) });
+    groups.push({ label: 'Identificadores', models: real.filter(isRaw) });
+    return groups.filter((group) => group.models.length);
+}
+
+/** A sheet with a picker of every name the server knows, and the history of the one picked. */
+function searchDialog(parent, { title, subtitle, listPath, placeholder, groups, itemTitle, historyPath }) {
+    const body = h('div', { class: 'section-body' });
+    const picker = h('select', { 'aria-label': title, disabled: true }, h('option', { value: '' }, 'Carregando…'));
+    picker.addEventListener('change', () => {
+        const name = picker.value;
+        if (!name) return put(body, empty('Escolha um item acima para ver o histórico.'));
+        historyChart(body, { title: itemTitle(name), path: historyPath(name) });
+    });
+    sheet(parent, title, subtitle, picker, body);
+
+    api.get(listPath).then((names) => {
+        put(picker,
+            h('option', { value: '' }, placeholder),
+            groups(names).map((group) => (group.label
+                ? h('optgroup', { label: group.label }, group.models.map((name) => h('option', { value: name }, itemTitle(name))))
+                : group.models.map((name) => h('option', { value: name }, itemTitle(name))))),
+        );
+        picker.disabled = false;
+        picker.focus();
+        put(body, empty('Escolha um item acima para ver o histórico.'));
+    }).catch((error) => {
+        put(picker, h('option', { value: '' }, 'Não deu para carregar'));
+        put(body, empty(`Não deu para carregar. ${error.message}`));
     });
 }
