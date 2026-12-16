@@ -25,6 +25,7 @@ func routes(_ app: Application) throws {
     try app.register(collection: SongsController())
     try app.register(collection: MusicGenresController())
     try app.register(collection: UpdateEventsController())
+    try app.register(collection: ContentSnapshotController())
     try app.register(collection: RetrospectiveController())
     try app.register(collection: ReactionsController())
     try app.register(collection: HousekeepingController())
