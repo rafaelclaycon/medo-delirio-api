@@ -356,6 +356,37 @@ button.ranked-row:hover { background: var(--page); }
 .contents small { color: var(--ink-2); }
 .content-kind { font-size: 11px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--axis); border-radius: 999px; padding: 0 6px; }
 
+/* Audiolivros */
+
+.audiobook-form { display: grid; gap: 12px; }
+.field { display: grid; gap: 4px; min-width: 0; font-weight: 600; }
+.field small { color: var(--ink-2); font-weight: 400; font-size: 12px; }
+.field input[type="text"], .field textarea {
+    font: inherit; font-weight: 400; color: var(--ink); width: 100%;
+    background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 10px;
+}
+.field textarea { resize: vertical; }
+.field input[type="file"] { font: inherit; font-weight: 400; }
+.field-row { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); align-items: start; }
+.form-error:empty { display: none; }
+.upload-progress { display: flex; align-items: center; gap: 10px; }
+.upload-progress progress { flex: 1; max-width: 360px; accent-color: var(--action); }
+.button.danger { color: var(--danger); }
+
+.audiobooks { list-style: none; margin: 0; padding: 0; display: grid; }
+.audiobook { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--grid); }
+.audiobook:last-child { border-bottom: 0; }
+.audiobook-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.audiobook-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.audiobook-name small { color: var(--ink-2); font-size: 12px; }
+.status { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; border: 1px solid var(--axis); color: var(--ink-2); }
+.status.ok { color: var(--s6); border-color: var(--s6); }
+.player { display: grid; gap: 8px; }
+.player:empty { display: none; }
+.player audio { width: 100%; max-width: 560px; }
+.chapter-list { margin: 0; padding-left: 20px; display: grid; gap: 2px; font-size: 13px; }
+.link { font: inherit; color: var(--action); background: none; border: 0; padding: 0; cursor: pointer; font-variant-numeric: tabular-nums; }
+
 @media (max-width: 560px) {
     .topbar { padding: 8px 12px; gap: 10px; }
     .brand span { display: none; }

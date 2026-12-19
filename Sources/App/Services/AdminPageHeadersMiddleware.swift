@@ -17,6 +17,9 @@ struct AdminPageHeadersMiddleware: AsyncMiddleware {
         "style-src 'self'",
         "img-src 'self' data:",
         "connect-src 'self'",
+        // The audiobooks screen plays files from this server, and reads a picked file's
+        // duration through a blob: URL before it uploads it.
+        "media-src 'self' blob:",
         "base-uri 'none'",
         "form-action 'self'",
         "frame-ancestors 'none'",

@@ -1,6 +1,7 @@
 // The web admin's entry point: shows the login or the admin, and switches between them.
 
 import { api, SIGNED_OUT } from './api.js';
+import { audiobooksPage } from './audiobooks.js';
 import { h, put } from './dom.js';
 import { featuresPage } from './features.js';
 import { foldersPage } from './folders.js';
@@ -12,17 +13,33 @@ if (window.top !== window.self) {
     throw new Error('The admin does not run inside a frame.');
 }
 
-/** Every screen of the admin. A new one only needs an entry here. */
+/**
+ * Every screen of the admin. A new one only needs an entry here. One with `available`
+ * shows up only where that answers true, like a feature that's off on some servers.
+ */
 const SCREENS = [
     { id: 'overview', section: 'Estatísticas', title: 'Visão Geral', page: overviewPage },
     { id: 'features', section: 'Estatísticas', title: 'Por Funcionalidade', page: featuresPage },
     { id: 'folders', section: 'Estatísticas', title: 'Pesquisa de Pastas', page: foldersPage },
+    {
+        id: 'audiobooks', section: 'Conteúdo', title: 'Audiolivros', page: audiobooksPage,
+        // content-hub's routes only exist where CONTENT_HUB_ENABLED is true.
+        available: () => api.exists('v4/content-hub/admin/items'),
+    },
 ];
+
+/** The screens this server has, found out once per login. */
+let screens = SCREENS;
+
+async function availableScreens() {
+    const shown = await Promise.all(SCREENS.map((item) => (item.available ? item.available().catch(() => false) : true)));
+    return SCREENS.filter((_, i) => shown[i]);
+}
 
 /** The screen the address names, or the first one. */
 function screenInAddress() {
     const id = window.location.hash.slice(1);
-    return SCREENS.find((item) => item.id === id) ?? SCREENS[0];
+    return screens.find((item) => item.id === id) ?? screens[0];
 }
 
 const root = document.getElementById('app');
@@ -62,7 +79,7 @@ function showLogin(message) {
         error.textContent = '';
         try {
             await api.logIn(password.value);
-            showAdmin();
+            await showAdmin();
         } catch (failure) {
             error.textContent = failure.message;
             button.disabled = false;
@@ -77,10 +94,11 @@ function showLogin(message) {
 /** The bar across the top and the page under it. */
 let shell = null;
 
-function showAdmin() {
+async function showAdmin() {
+    screens = await availableScreens();
     leavePage();
 
-    const links = SCREENS.map((item) => h('a', { href: `#${item.id}`, class: 'nav-link' }, item.title));
+    const links = screens.map((item) => h('a', { href: `#${item.id}`, class: 'nav-link' }, item.title));
     const nav = h('nav', { class: 'nav', 'aria-label': 'Telas' }, links);
     const signOut = h('button', {
         type: 'button', class: 'button',
@@ -94,7 +112,7 @@ function showAdmin() {
     put(root,
         h('header', { class: 'topbar' },
             // The name is hidden on a phone, so the link carries it.
-            h('a', { class: 'brand', href: `#${SCREENS[0].id}`, 'aria-label': 'Medo e Delírio · Admin' },
+            h('a', { class: 'brand', href: `#${screens[0].id}`, 'aria-label': 'Medo e Delírio · Admin' },
                 h('img', { src: '/images/favicon.png', alt: '', width: 28, height: 28 }),
                 h('span', null, 'Medo e Delírio · Admin'),
             ),
@@ -111,12 +129,12 @@ function showScreen() {
     if (!shell) return;
     const screen = screenInAddress();
     currentPage?.destroy();
-    SCREENS.forEach((item, i) => {
+    screens.forEach((item, i) => {
         if (item === screen) shell.links[i].setAttribute('aria-current', 'page');
         else shell.links[i].removeAttribute('aria-current');
     });
     // On a phone the links scroll sideways: keep the current one in sight.
-    shell.links[SCREENS.indexOf(screen)].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    shell.links[screens.indexOf(screen)].scrollIntoView({ block: 'nearest', inline: 'nearest' });
     document.title = `${screen.title} · Medo e Delírio · Admin`;
     currentPage = screen.page();
     put(shell.slot, currentPage.el);
@@ -131,7 +149,7 @@ window.addEventListener(SIGNED_OUT, () => {
 });
 
 try {
-    (await api.hasSession()) ? showAdmin() : showLogin();
+    (await api.hasSession()) ? await showAdmin() : showLogin();
 } catch (failure) {
     showLogin(failure.message);
 }
