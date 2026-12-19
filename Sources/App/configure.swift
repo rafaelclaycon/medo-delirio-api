@@ -79,6 +79,11 @@ public func configure(_ app: Application) async throws {
     app.adminSessionStore = AdminSessionStore(password: Environment.get("ADMIN_WEB_PASSWORD"))
 
     try routes(app)
+
+    // Off unless CONTENT_HUB_ENABLED=true. With it off, its table and routes don't exist.
+    if let contentHub = ContentHubConfig.fromEnvironment(workingDirectory: app.directory.workingDirectory) {
+        try await app.enableContentHub(contentHub)
+    }
     
     if Environment.get("RSS_POLLING_ENABLED")?.lowercased() == "true" {
         app.lifecycle.use(RSSPollingLifecycle())
