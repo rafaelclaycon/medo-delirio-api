@@ -217,6 +217,52 @@ struct ContentHubControllerTests {
         }
     }
 
+    @Test func `The admin list has every item, those without a file included`() async throws {
+        try await withHub { app, _ in
+            let ready = try await createItem(on: app, title: "Pronto")
+            let pending = try await createItem(on: app, withFile: false, title: "Sem arquivo")
+
+            try await app.testing().test(.GET, "api/v4/content-hub/admin/items", headers: .admin) { res in
+                let items = try res.content.decode([ContentHubItemResponse].self)
+                #expect(Set(items.map(\.id)) == [ready, pending])
+                #expect(items.first { $0.id == pending }?.fileSizeBytes == nil)
+            }
+            try await app.testing().test(.GET, "api/v4/content-hub/admin/items", headers: subscriber) { res in
+                #expect(res.status == .forbidden)
+            }
+        }
+    }
+
+    /// The web admin plays the file through the same signed URL the app gets.
+    @Test func `The admin can get a playback URL`() async throws {
+        try await withHub { app, _ in
+            let id = try await createItem(on: app)
+            try await app.testing().test(.GET, "api/v4/content-hub/items/\(id)/playback", headers: .admin) { res in
+                #expect(res.status == .ok)
+            }
+        }
+    }
+
+    @Test func `Deleting an item removes it and its file`() async throws {
+        try await withHub { app, directory in
+            let id = try await createItem(on: app)
+            let url = try await playbackURL(for: id, on: app)
+
+            try await app.testing().test(.DELETE, "api/v4/content-hub/items/\(id)", headers: subscriber) { res in
+                #expect(res.status == .forbidden)
+            }
+            try await app.testing().test(.DELETE, "api/v4/content-hub/items/\(id)", headers: .admin) { res in
+                #expect(res.status == .noContent)
+            }
+
+            #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("\(id.uuidString).mp3").path))
+            #expect(try await ContentHubItem.find(id, on: app.db) == nil)
+            try await app.testing().test(.GET, String(url.dropFirst())) { res in
+                #expect(res.status == .notFound)
+            }
+        }
+    }
+
     @Test func `An upload that isn't an MP3 is refused`() async throws {
         try await withHub { app, _ in
             let id = try await createItem(on: app, withFile: false)

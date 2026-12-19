@@ -77,9 +77,12 @@ struct ContentHubController {
     }
 
     /// A fresh signed URL for the item's file. The app asks again when one is about to
-    /// expire, such as when playback resumes after a long pause.
+    /// expire, such as when playback resumes after a long pause. The web admin asks too,
+    /// to play the file.
     func getPlaybackHandlerV4(req: Request) async throws -> ContentHubPlayback {
-        try requireSubscriber(req)
+        guard req.isContentHubSubscriber || isAdmin(req) else {
+            throw Abort(.unauthorized)
+        }
         let config = try requireConfig(req)
         let item = try await availableItem(req)
         let expiresAt = Date().addingTimeInterval(config.urlLifetime)
@@ -119,6 +122,16 @@ struct ContentHubController {
     }
 
     // MARK: - Admin
+
+    /// Every item, those still waiting for their file included, newest first. What the web
+    /// admin lists, and how it finds out content-hub is on (the route is missing when off).
+    func getAdminItemsHandlerV4(req: Request) async throws -> [ContentHubItemResponse] {
+        try requireAdmin(req)
+        return try await ContentHubItem.query(on: req.db)
+            .sort(\.$createdAt, .descending)
+            .all()
+            .map(ContentHubItemResponse.init)
+    }
 
     func postItemHandlerV4(req: Request) async throws -> ContentHubItemResponse {
         try requireAdmin(req)
@@ -178,6 +191,23 @@ struct ContentHubController {
         return .ok
     }
 
+    /// Removes the item and its file. An app holding a signed URL for it gets 404 from then on.
+    func deleteItemHandlerV4(req: Request) async throws -> HTTPStatus {
+        try requireAdmin(req)
+        let config = try requireConfig(req)
+        guard let id = req.parameters.get("id").flatMap(UUID.init(uuidString:)),
+              let item = try await ContentHubItem.find(id, on: req.db) else {
+            throw Abort(.notFound)
+        }
+        let file = config.directory.appendingPathComponent(ContentHubFileURL.fileName(for: id))
+        if FileManager.default.fileExists(atPath: file.path) {
+            try FileManager.default.removeItem(at: file)
+        }
+        try await item.delete(on: req.db)
+        req.logger.info("Deleted content-hub item \(id)")
+        return .noContent
+    }
+
     // MARK: - Helpers
 
     private func requireConfig(_ req: Request) throws -> ContentHubConfig {
@@ -194,8 +224,12 @@ struct ContentHubController {
         }
     }
 
+    private func isAdmin(_ req: Request) -> Bool {
+        req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword)
+    }
+
     private func requireAdmin(_ req: Request) throws {
-        guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
+        guard isAdmin(req) else {
             throw Abort(.forbidden)
         }
     }
@@ -231,7 +265,9 @@ extension ContentHubController: RouteCollection {
         hub.get("items", ":id", "playback", use: getPlaybackHandlerV4)
         hub.get("files", ":file", use: getFileHandlerV4)
 
+        hub.get("admin", "items", use: getAdminItemsHandlerV4)
         hub.post("items", use: postItemHandlerV4)
         hub.on(.POST, "items", ":id", "file", body: .collect(maxSize: Self.maxFileSize), use: postFileHandlerV4)
+        hub.delete("items", ":id", use: deleteItemHandlerV4)
     }
 }
