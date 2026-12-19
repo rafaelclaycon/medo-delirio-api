@@ -20,7 +20,13 @@ struct ContentHubConfig: Sendable {
     let subscriberToken: String
 
     /// Signs the short-lived file URLs. Changing it invalidates every URL handed out.
-    let signingKey: SymmetricKey
+    var signingKey: SymmetricKey {
+        SymmetricKey(data: signingKeyBytes)
+    }
+
+    /// Kept as bytes because swift-crypto's `SymmetricKey` isn't `Sendable` on Linux,
+    /// though CryptoKit's is on macOS: a stored key builds on a Mac and fails in CI.
+    private let signingKeyBytes: Data
 
     /// Prefixed to the signed file URLs, so the app gets one it can hand to AVPlayer.
     /// Empty gives a path that starts with `/api`.
@@ -31,6 +37,14 @@ struct ContentHubConfig: Sendable {
     let urlLifetime: TimeInterval
 
     static let defaultURLLifetime: TimeInterval = 6 * 60 * 60
+
+    init(directory: URL, subscriberToken: String, signingKey: SymmetricKey, baseURL: String, urlLifetime: TimeInterval) {
+        self.directory = directory
+        self.subscriberToken = subscriberToken
+        self.signingKeyBytes = signingKey.withUnsafeBytes { Data($0) }
+        self.baseURL = baseURL
+        self.urlLifetime = urlLifetime
+    }
 
     /// Nil unless `CONTENT_HUB_ENABLED=true`. Once it's on, the token and the key must be
     /// set: a missing one stops the server at startup rather than leaving the routes open.
