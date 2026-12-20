@@ -1,4 +1,4 @@
-// Audiolivros: adds content-hub's audiobooks and uploads their MP3s, lists them, plays
+// Audiolivros: adds content-hub's audiobooks and uploads their MP3s or M4As, lists them, plays
 // them through the same signed URL the app gets, and deletes them. Only shown where
 // content-hub is on (see `available` in main.js).
 
@@ -97,7 +97,7 @@ export function audiobooksPage() {
 
     // MARK: New audiobook
 
-    const file = h('input', { type: 'file', accept: 'audio/mpeg,.mp3', required: true });
+    const file = h('input', { type: 'file', accept: 'audio/mpeg,audio/mp4,audio/x-m4a,.mp3,.m4a', required: true });
     const title = h('input', { type: 'text', required: true, autocomplete: 'off' });
     const author = h('input', { type: 'text', required: true, autocomplete: 'off' });
     const narrator = h('input', { type: 'text', autocomplete: 'off' });
@@ -112,13 +112,13 @@ export function audiobooksPage() {
         const picked = file.files[0];
         if (!picked) return;
         // The file name is a good first guess for a title nobody typed yet.
-        if (!title.value) title.value = picked.name.replace(/\.mp3$/i, '').replace(/[_-]+/g, ' ');
+        if (!title.value) title.value = picked.name.replace(/\.(mp3|m4a)$/i, '').replace(/[_-]+/g, ' ');
         const seconds = await readDuration(picked);
         if (seconds != null) length.value = clock(seconds);
     });
 
     const form = h('form', { class: 'audiobook-form' },
-        field('Arquivo MP3', file),
+        field('Arquivo', file, 'MP3 ou M4A'),
         h('div', { class: 'field-row' },
             field('Título', title),
             field('Autor', author),
@@ -178,7 +178,7 @@ export function audiobooksPage() {
     const newCard = h('section', { class: 'card' },
         h('header', { class: 'card-head' },
             h('h3', null, 'Novo audiolivro'),
-            h('p', { class: 'note' }, 'Cria o audiolivro e envia o MP3. Ele só aparece para assinantes depois que o arquivo sobe.'),
+            h('p', { class: 'note' }, 'Cria o audiolivro e envia o arquivo. Ele só aparece para assinantes depois que o arquivo sobe.'),
         ),
         form,
     );
@@ -194,7 +194,7 @@ export function audiobooksPage() {
         const player = h('div', { class: 'player' });
         const progress = uploadProgress();
         const message = h('p', { class: 'form-error', role: 'alert' });
-        const picker = h('input', { type: 'file', accept: 'audio/mpeg,.mp3', hidden: true });
+        const picker = h('input', { type: 'file', accept: 'audio/mpeg,audio/mp4,audio/x-m4a,.mp3,.m4a', hidden: true });
 
         picker.addEventListener('change', async () => {
             const picked = picker.files[0];

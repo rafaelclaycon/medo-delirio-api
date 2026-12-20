@@ -87,7 +87,7 @@ struct ContentHubController {
         let item = try await availableItem(req)
         let expiresAt = Date().addingTimeInterval(config.urlLifetime)
         let expires = Int(expiresAt.timeIntervalSince1970)
-        let path = ContentHubFileURL.path(for: try item.requireID(), expires: expires, key: config.signingKey)
+        let path = ContentHubFileURL.path(for: try item.requireID(), format: item.fileFormat, expires: expires, key: config.signingKey)
         return ContentHubPlayback(url: config.baseURL + path, expiresAt: Date(timeIntervalSince1970: TimeInterval(expires)))
     }
 
@@ -99,8 +99,8 @@ struct ContentHubController {
     func getFileHandlerV4(req: Request) async throws -> Response {
         let config = try requireConfig(req)
         guard let name = req.parameters.get("file"),
-              let id = Self.id(fromFileName: name),
-              name == ContentHubFileURL.fileName(for: id) else {
+              let (id, format) = Self.idAndFormat(fromFileName: name),
+              name == ContentHubFileURL.fileName(for: id, format: format) else {
             throw Abort(.notFound)
         }
         guard let expires = req.query[Int.self, at: "expires"],
@@ -114,7 +114,7 @@ struct ContentHubController {
         }
         let response = try await req.fileio.asyncStreamFile(
             at: file.path,
-            mediaType: HTTPMediaType(type: "audio", subType: "mpeg")
+            mediaType: format.mediaType
         )
         // Subscriber content: nothing between the server and the app may keep a copy.
         response.headers.replaceOrAdd(name: .cacheControl, value: "private, no-store")
@@ -161,8 +161,8 @@ struct ContentHubController {
         return try ContentHubItemResponse(item)
     }
 
-    /// The body is the MP3 itself, sent as `audio/mpeg`, and replaces any file already
-    /// there. The item shows up in the list once this succeeds.
+    /// The body is the MP3 or M4A itself, told apart by its first bytes, and replaces any
+    /// file already there, in either format. The item shows up in the list once this succeeds.
     func postFileHandlerV4(req: Request) async throws -> HTTPStatus {
         try requireAdmin(req)
         let config = try requireConfig(req)
@@ -173,11 +173,11 @@ struct ContentHubController {
         guard (req.body.data?.readableBytes ?? 0) <= Self.maxFileSize.value else {
             throw Abort(.payloadTooLarge)
         }
-        guard let body = req.body.data, ContentFilesController.looksLikeMP3(body.readableBytesView) else {
-            throw Abort(.unsupportedMediaType, reason: "The body must be an MP3 file.")
+        guard let body = req.body.data, let format = ContentHubItem.FileFormat.detect(body.readableBytesView) else {
+            throw Abort(.unsupportedMediaType, reason: "The body must be an MP3 or M4A file.")
         }
 
-        let file = config.directory.appendingPathComponent(ContentHubFileURL.fileName(for: id))
+        let file = config.directory.appendingPathComponent(ContentHubFileURL.fileName(for: id, format: format))
         let data = Data(buffer: body)
         do {
             try await req.application.threadPool.runIfActive { try data.write(to: file, options: .atomic) }
@@ -185,7 +185,10 @@ struct ContentHubController {
             req.logger.error("Could not write \(file.path): \(error)")
             throw Abort(.internalServerError, reason: "Could not write the file on the server.")
         }
+        // A file in the other format, from an earlier upload, would never be served again.
+        try Self.removeFiles(of: id, in: config.directory, except: format)
         item.fileSizeBytes = data.count
+        item.fileFormat = format
         try await item.save(on: req.db)
         req.logger.info("Saved \(data.count) bytes to \(file.path)")
         return .ok
@@ -199,10 +202,7 @@ struct ContentHubController {
               let item = try await ContentHubItem.find(id, on: req.db) else {
             throw Abort(.notFound)
         }
-        let file = config.directory.appendingPathComponent(ContentHubFileURL.fileName(for: id))
-        if FileManager.default.fileExists(atPath: file.path) {
-            try FileManager.default.removeItem(at: file)
-        }
+        try Self.removeFiles(of: id, in: config.directory)
         try await item.delete(on: req.db)
         req.logger.info("Deleted content-hub item \(id)")
         return .noContent
@@ -245,12 +245,24 @@ struct ContentHubController {
         return item
     }
 
-    /// "<UUID>.mp3", in any case, to the id.
-    static func id(fromFileName name: String) -> UUID? {
-        guard name.lowercased().hasSuffix(".mp3") else {
+    /// "<UUID>.mp3" or "<UUID>.m4a", in any case, to the id and the format.
+    static func idAndFormat(fromFileName name: String) -> (UUID, ContentHubItem.FileFormat)? {
+        let parts = name.split(separator: ".")
+        guard parts.count == 2,
+              let id = UUID(uuidString: String(parts[0])),
+              let format = ContentHubItem.FileFormat(rawValue: parts[1].lowercased()) else {
             return nil
         }
-        return UUID(uuidString: String(name.dropLast(4)))
+        return (id, format)
+    }
+
+    private static func removeFiles(of id: UUID, in directory: URL, except kept: ContentHubItem.FileFormat? = nil) throws {
+        for format in ContentHubItem.FileFormat.allCases where format != kept {
+            let file = directory.appendingPathComponent(ContentHubFileURL.fileName(for: id, format: format))
+            if FileManager.default.fileExists(atPath: file.path) {
+                try FileManager.default.removeItem(at: file)
+            }
+        }
     }
 }
 

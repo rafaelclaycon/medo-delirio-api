@@ -9,6 +9,8 @@ struct ContentHubControllerTests {
     private static let subscriberToken = "subscriber-token"
     /// A frame header and some padding, enough to check that ranges come back right.
     private static let mp3: [UInt8] = [0xFF, 0xFB, 0x90, 0x64] + (0..<1020).map { UInt8($0 % 251) }
+    /// An `ftyp` box with the M4A brand, then padding.
+    private static let m4a: [UInt8] = [0x00, 0x00, 0x00, 0x20] + Array("ftypM4A ".utf8) + (0..<500).map { UInt8($0 % 251) }
 
     /// The app with content-hub on, its files in a fresh temporary folder.
     private func withHub(_ test: (Application, URL) async throws -> Void) async throws {
@@ -170,7 +172,7 @@ struct ContentHubControllerTests {
         try await withHub { app, _ in
             let id = try await createItem(on: app)
             let key = try #require(app.contentHub).signingKey
-            let expired = ContentHubFileURL.path(for: id, expires: Int(Date().timeIntervalSince1970) - 1, key: key)
+            let expired = ContentHubFileURL.path(for: id, format: .mp3, expires: Int(Date().timeIntervalSince1970) - 1, key: key)
 
             try await app.testing().test(.GET, String(expired.dropFirst())) { res in
                 #expect(res.status == .forbidden)
@@ -263,7 +265,97 @@ struct ContentHubControllerTests {
         }
     }
 
-    @Test func `An upload that isn't an MP3 is refused`() async throws {
+    // MARK: - M4A
+
+    @Test func `An M4A is kept as one and served as audio/mp4`() async throws {
+        try await withHub { app, directory in
+            let id = try await createItem(on: app, withFile: false)
+            try await uploadFile(Self.m4a, to: id, on: app) { res in
+                #expect(res.status == .ok)
+            }
+
+            #expect(try Data(contentsOf: directory.appendingPathComponent("\(id.uuidString).m4a")) == Data(Self.m4a))
+            #expect(try await ContentHubItem.find(id, on: app.db)?.fileFormat == .m4a)
+
+            let url = try await playbackURL(for: id, on: app)
+            #expect(url.hasPrefix("/api/v4/content-hub/files/\(id.uuidString).m4a?expires="))
+            try await app.testing().test(.GET, String(url.dropFirst())) { res in
+                #expect(res.status == .ok)
+                #expect(Array(res.body.readableBytesView) == Self.m4a)
+                #expect(res.headers.contentType == HTTPMediaType(type: "audio", subType: "mp4"))
+            }
+        }
+    }
+
+    @Test func `Replacing an MP3 with an M4A removes the MP3 and its URL`() async throws {
+        try await withHub { app, directory in
+            let id = try await createItem(on: app)
+            let mp3URL = try await playbackURL(for: id, on: app)
+
+            try await uploadFile(Self.m4a, to: id, on: app) { res in
+                #expect(res.status == .ok)
+            }
+
+            #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("\(id.uuidString).mp3").path))
+            #expect(try await ContentHubItem.find(id, on: app.db)?.fileSizeBytes == Self.m4a.count)
+            try await app.testing().test(.GET, String(mp3URL.dropFirst())) { res in
+                #expect(res.status == .notFound)
+            }
+            #expect(try await playbackURL(for: id, on: app).contains(".m4a?"))
+        }
+    }
+
+    @Test func `Deleting an item removes an M4A too`() async throws {
+        try await withHub { app, directory in
+            let id = try await createItem(on: app, withFile: false)
+            try await uploadFile(Self.m4a, to: id, on: app) { res in
+                #expect(res.status == .ok)
+            }
+            try await app.testing().test(.DELETE, "api/v4/content-hub/items/\(id)", headers: .admin) { res in
+                #expect(res.status == .noContent)
+            }
+            #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("\(id.uuidString).m4a").path))
+        }
+    }
+
+    /// Items uploaded before the column existed have no format stored.
+    @Test func `An item without a stored format is an MP3`() async throws {
+        try await withHub { app, _ in
+            let id = try await createItem(on: app)
+            let item = try #require(try await ContentHubItem.find(id, on: app.db))
+            item.storedFileFormat = nil
+            try await item.save(on: app.db)
+
+            #expect(try await playbackURL(for: id, on: app).contains("\(id.uuidString).mp3?"))
+        }
+    }
+
+    @Test func `The format comes from the first bytes`() {
+        #expect(ContentHubItem.FileFormat.detect(Self.m4a) == .m4a)
+        #expect(ContentHubItem.FileFormat.detect([0, 0, 0, 0x18] + Array("ftypmp42".utf8)) == .m4a)
+        #expect(ContentHubItem.FileFormat.detect(Self.mp3) == .mp3)
+        #expect(ContentHubItem.FileFormat.detect(Array("ID3".utf8) + [4, 0]) == .mp3)
+        #expect(ContentHubItem.FileFormat.detect(Array("ftyp".utf8) + [0, 0, 0, 0]) == nil)
+        #expect(ContentHubItem.FileFormat.detect(Array("not audio".utf8)) == nil)
+        #expect(ContentHubItem.FileFormat.detect([UInt8]()) == nil)
+    }
+
+    @Test(arguments: [
+        ("6F9619FF-8B86-D011-B42D-00C04FC964FF.mp3", ContentHubItem.FileFormat.mp3),
+        ("6F9619FF-8B86-D011-B42D-00C04FC964FF.M4A", .m4a),
+    ])
+    func `File names give the id and the format`(name: String, format: ContentHubItem.FileFormat) {
+        let parsed = ContentHubController.idAndFormat(fromFileName: name)
+        #expect(parsed?.0 == UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF"))
+        #expect(parsed?.1 == format)
+    }
+
+    @Test(arguments: ["6F9619FF-8B86-D011-B42D-00C04FC964FF.wav", "6F9619FF-8B86-D011-B42D-00C04FC964FF", "x.m4a", "6F9619FF-8B86-D011-B42D-00C04FC964FF.m4a.mp3"])
+    func `Other file names are refused`(name: String) {
+        #expect(ContentHubController.idAndFormat(fromFileName: name) == nil)
+    }
+
+    @Test func `An upload that isn't an MP3 or an M4A is refused`() async throws {
         try await withHub { app, _ in
             let id = try await createItem(on: app, withFile: false)
             try await uploadFile(Array("not audio".utf8), to: id, on: app) { res in

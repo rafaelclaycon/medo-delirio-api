@@ -6,7 +6,7 @@
 import Vapor
 
 /// The short-lived URL an item's audio file is served from:
-/// `/api/v4/content-hub/files/<id>.mp3?expires=<unix seconds>&signature=<hex>`.
+/// `/api/v4/content-hub/files/<id>.<mp3 or m4a>?expires=<unix seconds>&signature=<hex>`.
 ///
 /// The app asks for one with its subscriber credentials, then hands it to AVPlayer or a
 /// download task as is. Neither has to attach a header, and a URL that leaks stops working
@@ -14,12 +14,12 @@ import Vapor
 /// can be changed without the key.
 enum ContentHubFileURL {
 
-    static func fileName(for id: UUID) -> String {
-        "\(id.uuidString).mp3"
+    static func fileName(for id: UUID, format: ContentHubItem.FileFormat) -> String {
+        "\(id.uuidString).\(format.fileExtension)"
     }
 
-    static func path(for id: UUID, expires: Int, key: SymmetricKey) -> String {
-        let name = fileName(for: id)
+    static func path(for id: UUID, format: ContentHubItem.FileFormat, expires: Int, key: SymmetricKey) -> String {
+        let name = fileName(for: id, format: format)
         return "/api/v4/content-hub/files/\(name)?expires=\(expires)&signature=\(signature(fileName: name, expires: expires, key: key))"
     }
 

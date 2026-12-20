@@ -11,7 +11,7 @@ import Vapor
 /// exist. A server without it has neither, so nothing on it hints that it's there.
 struct ContentHubConfig: Sendable {
 
-    /// Where the audio files live, as `<item id>.mp3`. Never under Public/, which
+    /// Where the audio files live, as `<item id>.mp3` or `<item id>.m4a`. Never under Public/, which
     /// `FileMiddleware` serves to anyone.
     let directory: URL
 
@@ -90,6 +90,7 @@ extension Application {
     func enableContentHub(_ config: ContentHubConfig) async throws {
         contentHub = config
         migrations.add(CreateContentHubItem())
+        migrations.add(AddContentHubItemFileFormat())
         try await autoMigrate()
         try FileManager.default.createDirectory(at: config.directory, withIntermediateDirectories: true)
         try register(collection: ContentHubController())
