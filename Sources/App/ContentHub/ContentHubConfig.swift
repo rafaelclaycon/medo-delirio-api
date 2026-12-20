@@ -93,6 +93,9 @@ extension Application {
         try await autoMigrate()
         try FileManager.default.createDirectory(at: config.directory, withIntermediateDirectories: true)
         try register(collection: ContentHubController())
+        // A stand-in for the subscription website, for trying the app's subscribe flow.
+        contentHubMockSite = ContentHubMockSite()
+        try register(collection: ContentHubMockSiteController())
         logger.info("content-hub is on, serving files from \(config.directory.path)")
     }
 }
