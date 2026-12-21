@@ -91,6 +91,7 @@ extension Application {
         contentHub = config
         migrations.add(CreateContentHubItem())
         migrations.add(AddContentHubItemFileFormat())
+        migrations.add(CreateContentHubDevice())
         try await autoMigrate()
         try FileManager.default.createDirectory(at: config.directory, withIntermediateDirectories: true)
         try register(collection: ContentHubController())
@@ -103,8 +104,8 @@ extension Application {
 
 extension Request {
 
-    /// Whether this request comes from a subscriber. For now that's the shared token;
-    /// the App Store check replaces it, keeping the same question.
+    /// Whether this request carries the shared subscriber token, the stand-in that predates
+    /// website members (`contentHubMember()`) and still works for trying things out.
     var isContentHubSubscriber: Bool {
         guard let config = application.contentHub,
               let token = headers.bearerAuthorization?.token, !token.isEmpty else {

@@ -40,8 +40,16 @@ struct ContentHubPlayback: Content, Equatable {
     let expiresAt: Date
 }
 
-/// Subscriber routes take `Authorization: Bearer <subscriber token>` and answer 401
-/// without it. Admin routes take the asset operation password, like `ContentFilesController`.
+/// Until when this device may play its downloaded books offline.
+struct ContentHubLicense: Content, Equatable {
+
+    let expiresAt: Date
+}
+
+/// Subscriber routes take `Authorization: Bearer` with either the shared subscriber token
+/// or a website member's access token, and answer 401 without one (403 for a member whose
+/// membership isn't active). The license routes take a member's token only: a license
+/// belongs to an account. Admin routes take the asset operation password, like `ContentFilesController`.
 /// The file route takes neither: its URL's signature is the permission.
 struct ContentHubController {
 
@@ -63,7 +71,7 @@ struct ContentHubController {
 
     /// Items whose file is up, newest first.
     func getItemsHandlerV4(req: Request) async throws -> [ContentHubItemResponse] {
-        try requireSubscriber(req)
+        try await requireSubscriber(req)
         return try await ContentHubItem.query(on: req.db)
             .filter(\.$fileSizeBytes != nil)
             .sort(\.$createdAt, .descending)
@@ -72,7 +80,7 @@ struct ContentHubController {
     }
 
     func getItemHandlerV4(req: Request) async throws -> ContentHubItemResponse {
-        try requireSubscriber(req)
+        try await requireSubscriber(req)
         return try ContentHubItemResponse(try await availableItem(req))
     }
 
@@ -80,8 +88,8 @@ struct ContentHubController {
     /// expire, such as when playback resumes after a long pause. The web admin asks too,
     /// to play the file.
     func getPlaybackHandlerV4(req: Request) async throws -> ContentHubPlayback {
-        guard req.isContentHubSubscriber || isAdmin(req) else {
-            throw Abort(.unauthorized)
+        if !isAdmin(req) {
+            try await requireSubscriber(req)
         }
         let config = try requireConfig(req)
         let item = try await availableItem(req)
@@ -90,6 +98,52 @@ struct ContentHubController {
         let path = ContentHubFileURL.path(for: try item.requireID(), format: item.fileFormat, expires: expires, key: config.signingKey)
         return ContentHubPlayback(url: config.baseURL + path, expiresAt: Date(timeIntervalSince1970: TimeInterval(expires)))
     }
+
+    // MARK: - Offline Licenses
+
+    struct LicenseRequest: Content {
+        let deviceId: String
+        let deviceName: String?
+    }
+
+    /// Registers or renews this device's offline license. 409 when the account already has
+    /// `ContentHubLicenses.deviceLimit` other devices.
+    func postLicenseHandlerV4(req: Request) async throws -> ContentHubLicense {
+        let member = try await requireActiveMember(req)
+        let body = try req.content.decode(LicenseRequest.self, using: Self.snakeCase)
+        guard !body.deviceId.isEmpty, body.deviceId.count <= 100 else {
+            throw Abort(.badRequest, reason: "device_id is missing.")
+        }
+        do {
+            let expiresAt = try await ContentHubLicenses.renew(
+                accountID: member.accountID,
+                deviceID: body.deviceId,
+                deviceName: body.deviceName,
+                on: req.db
+            )
+            return ContentHubLicense(expiresAt: expiresAt)
+        } catch is ContentHubLicenses.DeviceLimitReached {
+            throw Abort(.conflict, reason: "Você já baixou audiolivros em \(ContentHubLicenses.deviceLimit) aparelhos. Apague os downloads em um deles para baixar neste.")
+        }
+    }
+
+    /// Frees this device's place. Any member may, active or not.
+    func deleteLicenseHandlerV4(req: Request) async throws -> HTTPStatus {
+        guard let member = await req.contentHubMember() else {
+            throw Abort(.unauthorized)
+        }
+        guard let deviceID = req.parameters.get("deviceID"), !deviceID.isEmpty else {
+            throw Abort(.notFound)
+        }
+        try await ContentHubLicenses.release(accountID: member.accountID, deviceID: deviceID, on: req.db)
+        return .noContent
+    }
+
+    private static let snakeCase: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return decoder
+    }()
 
     // MARK: - Files
 
@@ -218,10 +272,21 @@ struct ContentHubController {
         return config
     }
 
-    private func requireSubscriber(_ req: Request) throws {
-        guard req.isContentHubSubscriber else {
+    private func requireSubscriber(_ req: Request) async throws {
+        if req.isContentHubSubscriber {
+            return
+        }
+        _ = try await requireActiveMember(req)
+    }
+
+    private func requireActiveMember(_ req: Request) async throws -> ContentHubMember {
+        guard let member = await req.contentHubMember() else {
             throw Abort(.unauthorized)
         }
+        guard member.isActive else {
+            throw Abort(.forbidden, reason: "Sem assinatura ativa.")
+        }
+        return member
     }
 
     private func isAdmin(_ req: Request) -> Bool {
@@ -276,6 +341,8 @@ extension ContentHubController: RouteCollection {
         hub.get("items", ":id", use: getItemHandlerV4)
         hub.get("items", ":id", "playback", use: getPlaybackHandlerV4)
         hub.get("files", ":file", use: getFileHandlerV4)
+        hub.post("license", use: postLicenseHandlerV4)
+        hub.delete("license", ":deviceID", use: deleteLicenseHandlerV4)
 
         hub.get("admin", "items", use: getAdminItemsHandlerV4)
         hub.post("items", use: postItemHandlerV4)
