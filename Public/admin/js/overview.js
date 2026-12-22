@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { lineChart, multiLineChart, rankedBars, stackedColumnChart, MAX_SERIES, OTHER } from './charts.js';
 import { add, h, put } from './dom.js';
 import * as fmt from './format.js';
+import { liveSection } from './live.js';
 import { empty, screen, section, segmented, sheet, source, tile } from './page.js';
 
 // MARK: - What MedoHelper knows that the API doesn't
@@ -473,8 +474,10 @@ export function overviewPage() {
         },
     });
 
+    const live = liveSection();
     const el = h('main', { class: 'page' },
         page.head,
+        live.el,
         unique.el,
         h('div', { class: 'columns' },
             h('div', { class: 'column' },
@@ -502,7 +505,13 @@ export function overviewPage() {
     );
 
     page.start();
-    return { el, destroy: page.stop };
+    return {
+        el,
+        destroy() {
+            page.stop();
+            live.stop();
+        },
+    };
 }
 
 // MARK: - History of one iOS version or device model

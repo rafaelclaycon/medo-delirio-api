@@ -37,6 +37,7 @@ struct AdminPasswordTests {
         "GET /api/v4/folder-research-analytics",
         "GET /api/v4/games-analytics",
         "GET /api/v4/latest-episodes",
+        "GET /api/v4/live-activity",
         "GET /api/v4/push-audience",
         "GET /api/v4/push-broadcast/:id",
         "GET /api/v4/push-broadcasts",

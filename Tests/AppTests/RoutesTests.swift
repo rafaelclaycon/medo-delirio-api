@@ -98,6 +98,7 @@ struct RoutesTests {
         "GET /api/v4/follow-the-money/settings → FollowTheMoneySettings",
         "GET /api/v4/games-analytics → GamesAnalyticsResponse",
         "GET /api/v4/latest-episodes → Array<LatestEpisode>",
+        "GET /api/v4/live-activity → LiveActivityResponse",
         "GET /api/v4/money-info → String",
         "GET /api/v4/popular-episodes-this-week → Array<TopEpisodeItem>",
         "GET /api/v4/promo-banner → String",
