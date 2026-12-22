@@ -129,6 +129,48 @@ struct SharePostTests {
         }
     }
 
+    /// Newer app versions send the share's own ID, so a retry can't count it twice.
+    @Test func `A share sent twice with its id is stored once`() async throws {
+        try await withSeededApp { app in
+            let id = UUID().uuidString
+            let extra = #", "dateTime": "2026-12-22T10:00:00.000Z", "id": "\#(id)""#
+            for _ in 0..<2 {
+                let res = try await postStat(contentId: sound.uuidString, contentType: 0, extra: extra, on: app)
+                #expect(res.status == .ok)
+                #expect(try res.content.decode(ShareCountStat.self).id?.uuidString == id)
+            }
+            let saved = try await ShareCountStat.query(on: app.db).all()
+            #expect(saved.map { $0.id?.uuidString } == [id])
+        }
+    }
+
+    @Test func `The same share sent several times at once is stored once`() async throws {
+        try await withSeededApp { app in
+            let extra = #", "dateTime": "2026-12-22T10:00:00.000Z", "id": "\#(UUID().uuidString)""#
+            let statuses = try await withThrowingTaskGroup(of: HTTPStatus.self) { group in
+                for _ in 0..<8 {
+                    group.addTask { try await postStat(contentId: sound.uuidString, contentType: 0, extra: extra, on: app).status }
+                }
+                return try await group.reduce(into: [HTTPStatus]()) { $0.append($1) }
+            }
+            #expect(statuses.allSatisfy { $0 == .ok })
+            let count = try await ShareCountStat.query(on: app.db).count()
+            #expect(count == 1)
+        }
+    }
+
+    /// Older app versions send no ID; two shares of the same thing are two shares.
+    @Test func `Shares without an id are always stored`() async throws {
+        try await withSeededApp { app in
+            for _ in 0..<2 {
+                let res = try await postStat(contentId: sound.uuidString, contentType: 0, on: app)
+                #expect(res.status == .ok)
+            }
+            let count = try await ShareCountStat.query(on: app.db).count()
+            #expect(count == 2)
+        }
+    }
+
     // MARK: - shared-to-bundle-id
 
     @Test func `Posting a bundle id log saves it and returns it`() async throws {

@@ -32,6 +32,21 @@ struct LiveActivityTests {
         ).create(on: app.db)
     }
 
+    private func share(
+        _ title: String, type: ContentType = .sound, storedType: Int = 0, by installId: String = "install",
+        secondsAgo: Double?, on app: Application
+    ) async throws {
+        let content = PlayLogControllerTests.makeContent(id: UUID(), type: type)
+        content.title = title
+        try await content.create(on: app.db)
+        let stat = try ShareCountStat(
+            installId: installId, contentId: #require(content.id).uuidString, contentType: storedType, shareCount: 1,
+            dateTime: Date().addingTimeInterval(-(secondsAgo ?? 0)).iso8601withFractionalSeconds
+        )
+        if secondsAgo == nil { stat.dateTime = nil }
+        try await stat.create(on: app.db)
+    }
+
     private func activity(on app: Application) async throws -> LiveActivityResponse {
         var response: LiveActivityResponse?
         try await app.testing().test(.GET, "api/v4/live-activity", headers: .admin) { res async throws in
@@ -180,6 +195,27 @@ struct LiveActivityTests {
             let events = try await activity(on: app).events
             #expect(events.map(\.kind) == [.playedSound, .playedSound, .playedRandomSound, .playedWidgetSound])
             #expect(events.compactMap(\.subject) == ["Tchau", "Oi", "Oi"])
+        }
+    }
+
+    // MARK: - Shares
+
+    @Test func `Shares join the feed, with videos told apart`() async throws {
+        try await withTestApp { app in
+            let testDevice = try #require(StatisticsController.testInstallIds.first)
+            try await metric("didViewYouTab", by: "a", secondsAgo: 10, on: app)
+            try await share("Oi", by: "a", secondsAgo: 5, on: app)
+            try await share("Hino", type: .song, storedType: 1, by: "b", secondsAgo: 20, on: app)
+            try await share("Tchau", storedType: 2, by: "c", secondsAgo: 3_600, on: app)
+            try await share("Teste", by: testDevice, secondsAgo: 5, on: app)
+            // Some of the oldest shares have no date.
+            try await share("Sem data", secondsAgo: nil, on: app)
+
+            let response = try await activity(on: app)
+            #expect(response.events.map(\.kind) == [.sharedSound, .viewedScreen, .sharedSong, .sharedVideo])
+            #expect(response.events.compactMap(\.subject) == ["Oi", "you", "Hino", "Tchau"])
+            #expect(response.activeNow == 2)
+            #expect(response.perMinute.reduce(0, +) == 3)
         }
     }
 }

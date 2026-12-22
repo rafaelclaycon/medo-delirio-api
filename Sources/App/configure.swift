@@ -70,6 +70,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreatePlayLog())
     app.migrations.add(AddFeaturedRankFieldToAuthor())
     app.migrations.add(CreateCampaignPledge())
+    app.migrations.add(AddShareCountStatDateTimeIndex())
 
     try await app.autoMigrate()
 

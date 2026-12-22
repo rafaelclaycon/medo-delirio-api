@@ -7,9 +7,10 @@ import Foundation
 
 /// What someone just did in the app, for the live section of the web admin.
 ///
-/// Read from a `UsageMetric` row, except for plays, which come from `PlayLog`. Only the events listed here get through: errors,
-/// background sync, donations and anything new stay out until someone adds them. That's
-/// also what keeps folder names, which people make up and the app sends as part of
+/// Read from a `UsageMetric` row, except for plays, which come from `PlayLog`, and shares
+/// of sounds and songs, from `ShareCountStat`. Only the events listed here get through:
+/// errors, background sync, donations and anything new stay out until someone adds them.
+/// That's also what keeps folder names, which people make up and the app sends as part of
 /// `originatingScreen`, from ever leaving the server. No Vapor, so it's unit tested.
 struct LiveActivityEvent: Equatable {
 
@@ -29,6 +30,12 @@ struct LiveActivityEvent: Equatable {
         case playedSound
         /// `subject` is the title.
         case playedSong
+        /// `subject` is the title.
+        case sharedSound
+        /// `subject` is the title.
+        case sharedSong
+        /// `subject` is the title of the sound or song in the video.
+        case sharedVideo
         case playedRandomSound
         case playedWidgetSound
         /// `subject` is how many sounds.

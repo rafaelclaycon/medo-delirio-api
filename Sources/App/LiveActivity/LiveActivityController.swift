@@ -8,9 +8,9 @@ import SQLiteNIO
 import Vapor
 
 /// What people are doing in the app right now. Built on `UsageMetric`, which the app
-/// sends as each thing happens, and `PlayLog`, which it sends seconds after a play. App
-/// versions from before that send a day of plays at once, so those show up late, at the
-/// time they happened. Shares of sounds aren't here: they're still sent once a day.
+/// sends as each thing happens, and on `PlayLog` and `ShareCountStat`, which it sends
+/// seconds after a play or a share. App versions from before that send a day of them at
+/// once, so those show up late, at the time they happened.
 struct LiveActivityController {
 
     static let maxEvents = 30
@@ -61,6 +61,11 @@ struct LiveActivityController {
               AND p.installId NOT IN (\(testIdList))
             """
 
+        let shareFilter = """
+            s.dateTime >= ? AND s.dateTime <= ?
+              AND s.installId NOT IN (\(testIdList))
+            """
+
         let feedStart = now.addingTimeInterval(-Self.feedWindow).iso8601withFractionalSeconds
         let metricRows = try await sqlite.query("""
             SELECT id, customInstallId, originatingScreen, destinationScreen, dateTime
@@ -100,6 +105,30 @@ struct LiveActivityController {
             return Candidate(id: id, installId: installId, date: date, event: event)
         }
 
+        let shareRows = try await sqlite.query("""
+            SELECT s.id, s.installId, s.contentType, s.dateTime, c.title
+            FROM ShareCountStat s
+            INNER JOIN MedoContent c ON c.id = s.contentId
+            WHERE \(shareFilter)
+            ORDER BY s.dateTime DESC
+            LIMIT \(Self.maxEvents)
+            """, [.text(feedStart), .text(latest)])
+        let shares = shareRows.compactMap { row -> Candidate? in
+            guard
+                let id = row.column("id")?.string,
+                let installId = row.column("installId")?.string,
+                let date = row.column("dateTime")?.string?.iso8601withFractionalSeconds
+            else { return nil }
+            let kind: LiveActivityEvent.Kind
+            switch row.column("contentType")?.integer {
+            case 0: kind = .sharedSound
+            case 1: kind = .sharedSong
+            default: kind = .sharedVideo
+            }
+            let event = LiveActivityEvent(kind: kind, subject: row.column("title")?.string)
+            return Candidate(id: id, installId: installId, date: date, event: event)
+        }
+
         let specialPlays = Dictionary(
             grouping: metrics.filter { $0.event.kind == .playedRandomSound || $0.event.kind == .playedWidgetSound },
             by: \.installId
@@ -111,7 +140,7 @@ struct LiveActivityController {
             }
         }
 
-        let events = (metrics + ownPlays)
+        let events = (metrics + ownPlays + shares)
             .sorted { $0.date > $1.date }
             .prefix(Self.maxEvents)
             .map { candidate in
@@ -124,14 +153,16 @@ struct LiveActivityController {
             }
 
         let activeStart = now.addingTimeInterval(-Self.activeWindow).iso8601withFractionalSeconds
-        // UNION drops repeats, so someone in both tables counts once.
+        // UNION drops repeats, so someone in more than one table counts once.
         let activeRows = try await sqlite.query("""
             SELECT COUNT(*) AS total FROM (
                 SELECT customInstallId AS installId FROM UsageMetric WHERE \(filter)
                 UNION
                 SELECT p.installId FROM PlayLog p WHERE \(playFilter)
+                UNION
+                SELECT s.installId FROM ShareCountStat s WHERE \(shareFilter)
             )
-            """, [.text(activeStart), .text(latest), .text(activeStart), .text(latest)])
+            """, Array(repeating: [.text(activeStart), .text(latest)], count: 3).flatMap { $0 })
 
         let chartStart = now.addingTimeInterval(-Double(Self.chartMinutes) * 60)
         let chartStartText = chartStart.iso8601withFractionalSeconds
@@ -139,7 +170,9 @@ struct LiveActivityController {
             SELECT dateTime FROM UsageMetric WHERE \(filter)
             UNION ALL
             SELECT p.dateTime FROM PlayLog p WHERE \(playFilter)
-            """, [.text(chartStartText), .text(latest), .text(chartStartText), .text(latest)])
+            UNION ALL
+            SELECT s.dateTime FROM ShareCountStat s WHERE \(shareFilter)
+            """, Array(repeating: [.text(chartStartText), .text(latest)], count: 3).flatMap { $0 })
         var perMinute = Array(repeating: 0, count: Self.chartMinutes)
         for row in chartRows {
             guard let date = row.column("dateTime")?.string?.iso8601withFractionalSeconds else { continue }

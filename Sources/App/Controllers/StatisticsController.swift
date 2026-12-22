@@ -799,8 +799,12 @@ struct StatisticsController {
 
     // MARK: - POST
 
+    /// Stores one share. App versions that send shares as they happen include the share's
+    /// ID, so one sent twice is stored once and answered the same way. Older versions send
+    /// no ID and always get a new row.
     func postShareCountStatHandlerV1(req: Request) async throws -> ShareCountStat {
         let stat = try req.content.decode(ShareCountStat.self)
+        let sentId = stat.id
         guard let contentUUID = UUID(uuidString: stat.contentId) else {
             throw Abort(.badRequest, reason: "Invalid contentId.")
         }
@@ -817,7 +821,16 @@ struct StatisticsController {
             throw Abort(.badRequest, reason: "Invalid contentType.")
         }
         stat.contentType = normalizedContentType
-        try await stat.save(on: req.db)
+
+        if let sentId, try await ShareCountStat.find(sentId, on: req.db) != nil {
+            return stat
+        }
+        do {
+            try await stat.save(on: req.db)
+        } catch {
+            // The same share sent twice at once: the other request stored it first.
+            guard let sentId, try await ShareCountStat.find(sentId, on: req.db) != nil else { throw error }
+        }
         return stat
     }
 
