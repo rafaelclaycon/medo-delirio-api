@@ -52,12 +52,14 @@ struct LiveJourneysResponse: Content {
     let journeys: [Journey]
     let generatedAt: String
 
-    /// Made up when the server starts and never stored.
-    private static let aliasKey = SymmetricKey(size: .bits256)
+    /// Made up when the server starts and never stored. Kept as bytes because swift-crypto's
+    /// `SymmetricKey` isn't `Sendable` on Linux, unlike CryptoKit's on the Mac.
+    private static let aliasKeyBytes = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
 
     /// Lets the page follow someone from one request to the next without telling it, or
     /// whoever sees it, which install that is.
     static func alias(for installId: String) -> String {
-        HMAC<SHA256>.authenticationCode(for: Data(installId.utf8), using: aliasKey).prefix(8).hex
+        let key = SymmetricKey(data: aliasKeyBytes)
+        return HMAC<SHA256>.authenticationCode(for: Data(installId.utf8), using: key).prefix(8).hex
     }
 }
