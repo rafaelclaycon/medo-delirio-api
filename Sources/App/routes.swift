@@ -15,6 +15,7 @@ func routes(_ app: Application) throws {
     try app.register(collection: StatisticsController())
     try app.register(collection: PlayLogController())
     try app.register(collection: LiveActivityController())
+    try app.register(collection: SearchTermsController())
     try app.register(collection: WidgetSummaryController())
     try app.register(collection: AskForMoneyController())
     try app.register(collection: DonorsController())

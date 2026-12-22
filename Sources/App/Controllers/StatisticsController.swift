@@ -766,7 +766,7 @@ struct StatisticsController {
             FROM UsageMetric
             WHERE \(dateFilter)
               AND destinationScreen IS NOT NULL
-              AND destinationScreen != ''
+              AND destinationScreen NOT IN ('', 'didOpenApp')
               AND LOWER(originatingScreen) NOT LIKE '%retro%'
             GROUP BY screen_name
             ORDER BY view_count DESC
@@ -778,7 +778,7 @@ struct StatisticsController {
             FROM UsageMetric
             WHERE \(dateFilter)
               AND destinationScreen IS NOT NULL
-              AND destinationScreen != ''
+              AND destinationScreen NOT IN ('', 'didOpenApp')
               AND LOWER(originatingScreen) NOT LIKE '%retro%'
         """
 

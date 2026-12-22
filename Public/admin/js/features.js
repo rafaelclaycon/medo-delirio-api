@@ -1,6 +1,7 @@
-// Por Funcionalidade: the same numbers as MedoHelper's FeatureAnalyticsView. The
-// Retrospectiva across the top, the games, episodes, Share Clip and chapters in
-// columns, and election night ("Apuração ao Vivo") across the bottom.
+// Por Funcionalidade: the same numbers as MedoHelper's FeatureAnalyticsView, plus what
+// people search for. The Retrospectiva and the searches across the top, the games,
+// episodes, Share Clip and chapters in columns, and election night ("Apuração ao Vivo")
+// across the bottom.
 
 import { api } from './api.js';
 import { lineChart, multiLineChart, rankedBars, stackedBars, stackedColumnChart, OTHER } from './charts.js';
@@ -112,10 +113,12 @@ const CLOSE_REASONS = [
 
 export function featuresPage() {
     let gamesWindow = 30;
+    let searchesWindow = 30;
     let electionPeriod = ELECTION_PERIODS[0];
 
     const sources = {
         retro: source(() => api.get('v4/retro2026-analytics')),
+        searches: source(() => api.get(`v4/search-terms?days=${searchesWindow}`)),
         games: source(() => api.get(`v4/games-analytics?days=${gamesWindow}`)),
         episodes: source(() => api.get('v4/episode-analytics')),
         transcripts: source(loadTranscripts),
@@ -142,6 +145,14 @@ export function featuresPage() {
             'Os dados começam na primeira versão com estes eventos.',
         ]));
     });
+
+    const searchesPicker = segmented('Janela das buscas', 'searches-window',
+        [7, 30, 90].map((days) => ({ id: String(days), label: `${days} dias` })), String(searchesWindow), (id) => {
+            searchesWindow = Number(id);
+            page.reload(sources.searches);
+        });
+    searchesPicker.classList.add('compact');
+    const searches = section('Buscas', sources.searches, renderSearches, { aside: searchesPicker });
 
     const gamesPicker = segmented('Janela dos jogos', 'games-window',
         [7, 30, 90].map((days) => ({ id: String(days), label: `${days} dias` })), String(gamesWindow), (id) => {
@@ -244,11 +255,12 @@ export function featuresPage() {
     });
 
     const page = screen('Por Funcionalidade', Object.values(sources),
-        [retro, games, episodes, transcripts, shareClip, chapters, election]);
+        [retro, searches, games, episodes, transcripts, shareClip, chapters, election]);
 
     const el = h('main', { class: 'page' },
         page.head,
         retro.el,
+        searches.el,
         h('div', { class: 'columns' },
             h('div', { class: 'column' }, games.el),
             h('div', { class: 'column' }, episodes.el, transcripts.el),
@@ -287,6 +299,38 @@ async function loadElection(period) {
 }
 
 // MARK: - Games
+
+const SEARCH_MODES = { virgulas: 'Vírgulas', episodios: 'Episódios' };
+
+function renderSearches(data, body) {
+    if (data.searches === 0) {
+        add(body, empty('Nenhuma busca neste período. Os números começam na primeira versão do app que envia as buscas.'));
+        return;
+    }
+    const rows = (terms, amountOf) => rankedBars(terms.map((item) => ({
+        name: item.term, tag: SEARCH_MODES[item.mode], tagTitle: 'Onde buscaram', amount: amountOf(item), value: fmt.int(amountOf(item)),
+    })), { numbered: true });
+
+    add(body,
+        miniTiles([
+            ['Buscas', fmt.int(data.searches)],
+            ['Não acharam nada', fmt.int(data.withoutResults), `${fmt.pct(fmt.share(data.withoutResults, data.searches))} das buscas`],
+        ]),
+        h('div', { class: 'panels' },
+            panel('Mais buscados', null, h('div', { class: 'term-list', tabindex: '0' }, rows(data.top, (item) => item.searches))),
+            panel('Buscaram e não acharam', 'Ideias do que falta no app.', data.missing.length
+                ? h('div', { class: 'term-list', tabindex: '0' }, rows(data.missing, (item) => item.withoutResults))
+                : empty('Todas as buscas acharam alguma coisa.')),
+        ),
+        caveats([
+            'Aqui só entra o total de cada termo por dia. Quem buscou fica guardado por cerca de um dia, para as Jornadas da Visão Geral.',
+            'Conta a busca terminada, não cada letra. Repetir a mesma busca em menos de um dia conta uma vez por pessoa.',
+            'Maiúsculas e acentos não fazem diferença. Textos longos ou que parecem e-mail, telefone ou CPF ficam de fora.',
+            'Quem desligou o envio de dados de uso no app não entra na conta.',
+            'Em Episódios, quem não baixou as transcrições só busca em títulos e descrições, então pode não achar algo que existe.',
+        ]),
+    );
+}
 
 function renderGames(data, body) {
     add(body, miniTiles([

@@ -1,10 +1,13 @@
-// "Agora no app": what people are doing right now, at the top of Visão Geral. Asks the
-// server every few seconds and lets the new events in one at a time, so they arrive as
-// a stream instead of in bursts.
+// "Agora no app": what people are doing right now, at the top of Visão Geral, as a feed or
+// as journeys (`journeys.js`). Asks the server every few seconds and lets the new events in
+// one at a time, so they arrive as a stream instead of in bursts.
 
 import { api } from './api.js';
 import { h, put } from './dom.js';
 import * as fmt from './format.js';
+import { journeysView } from './journeys.js';
+import { ago, KINDS } from './live-events.js';
+import { segmented } from './page.js';
 
 const POLL_EVERY = 10_000;
 const VISIBLE_EVENTS = 5;
@@ -13,53 +16,6 @@ const LIVE_FOR = 5 * 60_000;
 /** The slowest pace between two events. A longer queue goes faster, to fit in one poll. */
 const MAX_GAP = 2_000;
 
-const SCREENS = {
-    episodes: 'os Episódios', reactions: 'as Reações', trends: 'as Tendências',
-    personalTrends: 'as próprias tendências', you: 'a aba Você', songs: 'as Músicas',
-    favorites: 'os Favoritos', folders: 'as Pastas', authors: 'os Autores',
-    icons: 'os ícones do app', devices: 'os próprios aparelhos',
-};
-const GAMES = { whoseFace: 'De quem é essa fuça?', whoseVoice: 'Eu já ouvi essa voz antes…' };
-
-const sounds = (count) => (count === '1' ? '1 som' : `${count ?? 'vários'} sons`);
-
-/** Per kind: an emoji, a color, what comes after "Alguém", and the name it's about. */
-const KINDS = {
-    viewedScreen: ['👀', 's1', (s) => `abriu ${SCREENS[s] ?? 'uma tela'}`],
-    playedEpisode: ['🎧', 's7', () => 'deu play no episódio', (s) => s],
-    bookmarkedEpisode: ['🔖', 's7', () => 'marcou um momento de um episódio'],
-    sharedEpisode: ['📤', 's3', () => 'compartilhou um episódio'],
-    tappedChapter: ['📑', 's7', () => 'pulou para o capítulo', (s) => s],
-    readTranscript: ['📝', 's7', () => 'abriu a transcrição de um episódio'],
-    sharedClip: ['✂️', 's3', () => 'compartilhou um clipe'],
-    viewedReaction: ['🎭', 's5', () => 'abriu a reação', (s) => s],
-    pinnedReaction: ['📌', 's5', () => 'fixou a reação', (s) => s],
-    sharedReaction: ['📤', 's3', () => 'compartilhou uma reação'],
-    playedSound: ['📢', 's2', () => 'tocou', (s) => s],
-    playedSong: ['🎵', 's2', () => 'tocou a música', (s) => s],
-    sharedSound: ['📤', 's3', () => 'compartilhou', (s) => s],
-    sharedSong: ['📤', 's3', () => 'compartilhou a música', (s) => s],
-    sharedVideo: ['🎬', 's3', () => 'compartilhou em vídeo', (s) => s],
-    playedRandomSound: ['🎲', 's2', () => 'tocou um som aleatório', (s) => s],
-    playedWidgetSound: ['🔊', 's2', () => 'tocou um som pelo widget'],
-    favoritedSounds: ['⭐️', 's4', (s) => `favoritou ${sounds(s)}`],
-    addedSoundsToFolder: ['📁', 's4', (s) => `guardou ${sounds(s)} numa pasta`],
-    startedGame: ['🎮', 's6', () => 'começou a jogar', (s) => GAMES[s] ?? s],
-    finishedGame: ['🏁', 's6', () => 'terminou uma partida de', (s) => GAMES[s] ?? s],
-    sharedGameResult: ['🏆', 's3', () => 'compartilhou o resultado de', (s) => GAMES[s] ?? s],
-    sharedMonthlyStats: ['📊', 's3', () => 'compartilhou os números do mês'],
-    openedNotification: ['🔔', 's1', () => 'abriu uma notificação'],
-    startedElectionActivity: ['🗳️', 's1', () => 'começou a acompanhar a apuração'],
-};
-
-function ago(date) {
-    const seconds = Math.max(0, Math.round((Date.now() - date) / 1000));
-    if (seconds < 5) return 'agora';
-    if (seconds < 60) return `há ${seconds} s`;
-    if (seconds < 3600) return `há ${Math.floor(seconds / 60)} min`;
-    return `há ${Math.floor(seconds / 3600)} h`;
-}
-
 export function liveSection() {
     const title = h('h2', null, 'Agora no app');
     const count = h('strong', { class: 'live-count' }, '–');
@@ -67,16 +23,25 @@ export function liveSection() {
     const bars = h('div', { class: 'live-bars', role: 'img' });
     const feed = h('ol', { class: 'live-feed' });
     const status = h('p', { class: 'placeholder' }, 'Carregando…');
-    const el = h('section', { class: 'card live' },
-        h('header', { class: 'live-head' }, h('span', { class: 'live-dot', 'aria-hidden': 'true' }), title),
-        h('div', { class: 'live-body' },
-            h('div', { class: 'live-now' },
-                h('p', { class: 'live-total' }, count, ' ', countLabel),
-                bars,
-                h('p', { class: 'note' }, 'Atividade nos últimos 30 minutos'),
-            ),
-            h('div', { class: 'live-stream' }, feed, status),
+    const journeys = journeysView();
+    const body = h('div', { class: 'live-body' },
+        h('div', { class: 'live-now' },
+            h('p', { class: 'live-total' }, count, ' ', countLabel),
+            bars,
+            h('p', { class: 'note' }, 'Atividade nos últimos 30 minutos'),
         ),
+        h('div', { class: 'live-stream' }, feed, status),
+    );
+    const picker = segmented('O que mostrar', 'live-view', [
+        { id: 'feed', label: 'Ações' }, { id: 'journeys', label: 'Jornadas' },
+    ], 'feed', (id) => {
+        body.hidden = id === 'journeys';
+        journeys.toggle(id === 'journeys');
+    });
+    const el = h('section', { class: 'card live' },
+        h('header', { class: 'live-head' }, h('span', { class: 'live-dot', 'aria-hidden': 'true' }), title, picker),
+        body,
+        journeys.el,
     );
 
     /** Events already shown or waiting, by ID. */
@@ -206,6 +171,7 @@ export function liveSection() {
         el,
         stop() {
             stopped = true;
+            journeys.toggle(false);
             clearTimeout(pollTimer);
             clearTimeout(releaseTimer);
             clearInterval(clock);

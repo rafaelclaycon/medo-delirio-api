@@ -99,7 +99,7 @@ The script downloads the release and checks its checksum. It fast-forwards the c
 
 ## Security
 
-This is a small project, coded by just me (a mostly front-end person). It stores no personal information: only anonymous install IDs, device models, push tokens and usage statistics.
+This is a small project, coded by just me (a mostly front-end person). It stores no personal information: only anonymous install IDs, device models, push tokens and usage statistics. What people search for in the app stays linked to the install ID for about a day, for the web admin's journeys. After that, only a total per term per day is kept.
 
 Admin routes are protected by a few fixed passwords rather than per-user accounts. The passwords only travel in the `Authorization: Bearer` header, never in URLs, and they're compared in constant time. Since February 2026, nginx sits in front of the API as a reverse proxy and handles HTTPS.
 

@@ -2,6 +2,7 @@
 import Testing
 import VaporTesting
 import Fluent
+import SQLiteNIO
 import Foundation
 
 struct LiveActivityTests {
@@ -216,6 +217,96 @@ struct LiveActivityTests {
             #expect(response.events.compactMap(\.subject) == ["Oi", "you", "Hino", "Tchau"])
             #expect(response.activeNow == 2)
             #expect(response.perMinute.reduce(0, +) == 3)
+        }
+    }
+
+    // MARK: - Searches
+
+    private func search(
+        _ term: String, foundResults: Bool = true, by installId: String = "install", secondsAgo: Double, on app: Application
+    ) async throws {
+        let sqlite = try #require(app.db as? SQLiteDatabase)
+        _ = try await sqlite.query("INSERT INTO SearchLog VALUES (?, ?, 'virgulas', ?, ?, ?)", [
+            .text(UUID().uuidString), .text(installId), .text(term), .integer(foundResults ? 1 : 0),
+            .text(Date().addingTimeInterval(-secondsAgo).iso8601withFractionalSeconds),
+        ])
+    }
+
+    @Test func `Searches join the feed, and opening the app doesn't`() async throws {
+        try await withTestApp { app in
+            try await metric("didOpenApp", secondsAgo: 30, on: app)
+            try await search("lula", secondsAgo: 20, on: app)
+            try await search("xyz", foundResults: false, secondsAgo: 10, on: app)
+
+            let events = try await activity(on: app).events
+            #expect(events.map(\.kind) == [.searchedWithoutResults, .searched])
+            #expect(events.compactMap(\.subject) == ["xyz", "lula"])
+        }
+    }
+
+    // MARK: - Journeys
+
+    private func journeys(on app: Application) async throws -> [LiveJourneysResponse.Journey] {
+        var response: LiveJourneysResponse?
+        try await app.testing().test(.GET, "api/v4/live-journeys", headers: .admin) { res async throws in
+            #expect(res.status == .ok)
+            #expect(!res.body.string.contains("secret-install"))
+            #expect(!res.body.string.contains("Segredo"))
+            response = try res.content.decode(LiveJourneysResponse.self)
+        }
+        return try #require(response).journeys
+    }
+
+    @Test func `A journey links what one person did, in order`() async throws {
+        try await withTestApp { app in
+            try await metric("didOpenApp", by: "secret-install", secondsAgo: 100, on: app)
+            try await search("lula", by: "secret-install", secondsAgo: 90, on: app)
+            try await play("Oi", by: "secret-install", secondsAgo: 80, on: app)
+            try await share("Tchau", by: "secret-install", secondsAgo: 70, on: app)
+            try await metric("didRemoveManySoundsFromFolder(2)", from: "FolderDetailView(🤫 Segredo)", by: "secret-install", secondsAgo: 65, on: app)
+            try await metric("didViewReactionsTab", by: "secret-install", secondsAgo: 60, on: app)
+            try await metric("didViewYouTab", by: "secret-install-2", secondsAgo: 5, on: app)
+
+            let journeys = try await journeys(on: app)
+            #expect(journeys.map { $0.events.map(\.kind) } == [
+                [.viewedScreen],
+                [.openedApp, .searched, .playedSound, .sharedSound, .viewedScreen],
+            ])
+            #expect(Set(journeys.map(\.id)).count == 2)
+        }
+    }
+
+    @Test func `Someone keeps the same alias between requests`() async throws {
+        try await withTestApp { app in
+            try await metric("didViewYouTab", secondsAgo: 5, on: app)
+            let first = try await journeys(on: app)
+            let second = try await journeys(on: app)
+            #expect(first.map(\.id) == second.map(\.id))
+        }
+    }
+
+    @Test func `Coming back later starts another journey`() async throws {
+        try await withTestApp { app in
+            try await metric("didViewYouTab", secondsAgo: 2 * 3_600, on: app)
+            try await metric("didOpenApp", secondsAgo: 1_000, on: app)
+            try await metric("didViewReactionsTab", secondsAgo: 10, on: app)
+
+            let journeys = try await journeys(on: app)
+            #expect(journeys.map { $0.events.map(\.kind) } == [[.openedApp, .viewedScreen]])
+        }
+    }
+
+    @Test func `Journeys have limits`() async throws {
+        try await withTestApp { app in
+            for i in 0..<(LiveActivityController.maxJourneyEvents + 5) {
+                try await metric("didViewYouTab", by: "long", secondsAgo: Double(i), on: app)
+            }
+            for i in 0..<(LiveActivityController.maxJourneys + 5) {
+                try await metric("didViewYouTab", by: "person \(i)", secondsAgo: 100 + Double(i), on: app)
+            }
+            let journeys = try await journeys(on: app)
+            #expect(journeys.count == LiveActivityController.maxJourneys)
+            #expect(journeys.first?.events.count == LiveActivityController.maxJourneyEvents)
         }
     }
 }

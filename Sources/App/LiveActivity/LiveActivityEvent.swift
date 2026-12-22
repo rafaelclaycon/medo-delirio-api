@@ -8,7 +8,7 @@ import Foundation
 /// What someone just did in the app, for the live section of the web admin.
 ///
 /// Read from a `UsageMetric` row, except for plays, which come from `PlayLog`, and shares
-/// of sounds and songs, from `ShareCountStat`. Only the events listed here get through:
+/// of sounds and songs, from `ShareCountStat`, and searches, from `SearchLog`. Only the events listed here get through:
 /// errors, background sync, donations and anything new stay out until someone adds them.
 /// That's also what keeps folder names, which people make up and the app sends as part of
 /// `originatingScreen`, from ever leaving the server. No Vapor, so it's unit tested.
@@ -50,6 +50,12 @@ struct LiveActivityEvent: Equatable {
         case sharedMonthlyStats
         case openedNotification
         case startedElectionActivity
+        /// Only in journeys: in the feed, it would push everything else out.
+        case openedApp
+        /// `subject` is what they typed.
+        case searched
+        /// `subject` is what they typed.
+        case searchedWithoutResults
     }
 
     let kind: Kind
@@ -122,6 +128,8 @@ struct LiveActivityEvent: Equatable {
              "weekly_top_sounds_notification_opened",
              "weekly_top_reactions_notification_opened":
             self.init(kind: .openedNotification)
+        case "didOpenApp":
+            self.init(kind: .openedApp)
         case "election_live_activity_started":
             self.init(kind: .startedElectionActivity)
         default:

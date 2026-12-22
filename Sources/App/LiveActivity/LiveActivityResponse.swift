@@ -26,3 +26,38 @@ struct LiveActivityResponse: Content {
     let perMinute: [Int]
     let generatedAt: String
 }
+
+extension LiveActivityResponse.Event {
+
+    init(_ event: LiveEvent, now: Date) {
+        self.init(
+            id: event.id,
+            kind: event.event.kind,
+            subject: event.event.subject,
+            dateTime: min(event.date, now).iso8601withFractionalSeconds
+        )
+    }
+}
+
+struct LiveJourneysResponse: Content {
+
+    struct Journey: Content {
+        /// The same person has the same one until the server restarts. See `alias(for:)`.
+        let id: String
+        /// Oldest first, and never empty.
+        let events: [LiveActivityResponse.Event]
+    }
+
+    /// Whoever did something last comes first.
+    let journeys: [Journey]
+    let generatedAt: String
+
+    /// Made up when the server starts and never stored.
+    private static let aliasKey = SymmetricKey(size: .bits256)
+
+    /// Lets the page follow someone from one request to the next without telling it, or
+    /// whoever sees it, which install that is.
+    static func alias(for installId: String) -> String {
+        HMAC<SHA256>.authenticationCode(for: Data(installId.utf8), using: aliasKey).prefix(8).hex
+    }
+}
