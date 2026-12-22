@@ -136,6 +136,39 @@ struct SearchTermsTests {
         }
     }
 
+    @Test func `Who searched is forgotten even with no new searches`() async throws {
+        try await withTestApp { app in
+            let sqlite = try #require(app.db as? SQLiteDatabase)
+            func add(_ term: String, hoursAgo: Double) async throws {
+                let date = Date().addingTimeInterval(-hoursAgo * 3_600).iso8601withFractionalSeconds
+                _ = try await sqlite.query(
+                    "INSERT INTO SearchLog VALUES (?, 'install', 'virgulas', ?, 1, ?)",
+                    [.text(UUID().uuidString), .text(term), .text(date)]
+                )
+            }
+            func waitForOnlyRecent() async throws -> Bool {
+                for _ in 0..<200 {
+                    let left = try await sqlite.query("SELECT term FROM SearchLog").compactMap { $0.column("term")?.string }
+                    if left == ["recente"] { return true }
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                return false
+            }
+            try await add("recente", hoursAgo: 23)
+            try await add("antiga", hoursAgo: 25)
+
+            let cleanup = SearchLogCleanupLifecycle(interval: .milliseconds(20))
+            try cleanup.didBoot(app)
+            defer { cleanup.shutdown(app) }
+            let cleanedAtStart = try await waitForOnlyRecent()
+            #expect(cleanedAtStart)
+
+            try await add("antiga", hoursAgo: 25)
+            let cleanedAgain = try await waitForOnlyRecent()
+            #expect(cleanedAgain)
+        }
+    }
+
     @Test(arguments: [-48.0, 48.0])
     func `A wrong clock doesn't keep a search for longer`(hours: Double) async throws {
         try await withTestApp { app in

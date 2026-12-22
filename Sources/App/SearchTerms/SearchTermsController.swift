@@ -64,9 +64,7 @@ struct SearchTermsController {
 
         let now = Date()
         let expired = now.addingTimeInterval(-Self.logLifetime)
-        _ = try await sqlite.query(
-            "DELETE FROM SearchLog WHERE dateTime < ?", [.text(expired.iso8601withFractionalSeconds)]
-        )
+        try await Self.deleteExpiredSearches(on: sqlite, now: now)
 
         let isRepeat = try await !sqlite.query(
             "SELECT 1 FROM SearchLog WHERE installId = ? AND mode = ? AND term = ? LIMIT 1",
@@ -145,6 +143,15 @@ struct SearchTermsController {
             withoutResults: totals?.column("withoutResults")?.integer ?? 0,
             top: try await terms(orderedBy: "totalSearches"),
             missing: try await terms(orderedBy: "totalWithoutResults", where: "totalWithoutResults > 0")
+        )
+    }
+
+    /// Runs on every search, so a repeat is only one from the last day, and every hour
+    /// (`SearchLogCleanupLifecycle`).
+    static func deleteExpiredSearches(on sqlite: any SQLiteDatabase, now: Date = Date()) async throws {
+        let expired = now.addingTimeInterval(-logLifetime)
+        _ = try await sqlite.query(
+            "DELETE FROM SearchLog WHERE dateTime < ?", [.text(expired.iso8601withFractionalSeconds)]
         )
     }
 
