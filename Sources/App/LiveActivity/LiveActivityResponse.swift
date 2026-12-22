@@ -8,7 +8,7 @@ import Vapor
 struct LiveActivityResponse: Content {
 
     struct Event: Content {
-        /// The metric's own ID, so the page can tell which events it already showed.
+        /// The ID of the metric or play, so the page can tell which events it already showed.
         /// Nothing here says which install an event came from.
         let id: String
         let kind: LiveActivityEvent.Kind

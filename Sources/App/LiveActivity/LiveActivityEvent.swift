@@ -7,7 +7,7 @@ import Foundation
 
 /// What someone just did in the app, for the live section of the web admin.
 ///
-/// Read from a `UsageMetric` row. Only the events listed here get through: errors,
+/// Read from a `UsageMetric` row, except for plays, which come from `PlayLog`. Only the events listed here get through: errors,
 /// background sync, donations and anything new stay out until someone adds them. That's
 /// also what keeps folder names, which people make up and the app sends as part of
 /// `originatingScreen`, from ever leaving the server. No Vapor, so it's unit tested.
@@ -25,6 +25,10 @@ struct LiveActivityEvent: Equatable {
         case viewedReaction
         case pinnedReaction
         case sharedReaction
+        /// `subject` is the title.
+        case playedSound
+        /// `subject` is the title.
+        case playedSong
         case playedRandomSound
         case playedWidgetSound
         /// `subject` is how many sounds.

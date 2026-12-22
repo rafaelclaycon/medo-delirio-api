@@ -154,7 +154,7 @@ struct PlayLogControllerTests {
         PlayLogController.PlayLogBatch(installId: "install-1", appVersion: "13.2", plays: plays)
     }
 
-    private static func makeContent(id: UUID, type: ContentType) -> MedoContent {
+    static func makeContent(id: UUID, type: ContentType) -> MedoContent {
         let content = MedoContent()
         content.id = id
         content.title = "Test"

@@ -18,6 +18,20 @@ struct LiveActivityTests {
         ).save(on: app.db)
     }
 
+    private func play(
+        _ title: String, type: ContentType = .sound, by installId: String = "install",
+        secondsAgo: Double, isAutoplay: Bool = false, on app: Application
+    ) async throws {
+        let content = PlayLogControllerTests.makeContent(id: UUID(), type: type)
+        content.title = title
+        try await content.create(on: app.db)
+        try await PlayLog(
+            id: UUID(), installId: installId, contentId: #require(content.id).uuidString, contentType: type.rawValue,
+            dateTime: Date().addingTimeInterval(-secondsAgo).iso8601withFractionalSeconds,
+            isAutoplay: isAutoplay, appVersion: "13.9"
+        ).create(on: app.db)
+    }
+
     private func activity(on app: Application) async throws -> LiveActivityResponse {
         var response: LiveActivityResponse?
         try await app.testing().test(.GET, "api/v4/live-activity", headers: .admin) { res async throws in
@@ -121,6 +135,51 @@ struct LiveActivityTests {
             let response = try await activity(on: app)
             #expect(response.events.map(\.dateTime) == [response.generatedAt])
             #expect(response.perMinute.last == 1)
+        }
+    }
+
+    // MARK: - Plays
+
+    @Test func `Plays join the feed by the time they happened`() async throws {
+        try await withTestApp { app in
+            try await metric("didViewYouTab", by: "a", secondsAgo: 10, on: app)
+            try await play("Tá, e daí?", by: "a", secondsAgo: 20, on: app)
+            try await metric("didViewReactionsTab", by: "a", secondsAgo: 30, on: app)
+            try await play("Hino", type: .song, by: "b", secondsAgo: 3_600, on: app)
+
+            let response = try await activity(on: app)
+            #expect(response.events.map(\.kind) == [.viewedScreen, .playedSound, .viewedScreen, .playedSong])
+            #expect(response.events.compactMap(\.subject) == ["you", "Tá, e daí?", "reactions", "Hino"])
+            #expect(response.activeNow == 1)
+            #expect(response.perMinute.reduce(0, +) == 3)
+        }
+    }
+
+    @Test func `Autoplay and test devices' plays are left out`() async throws {
+        try await withTestApp { app in
+            let testDevice = try #require(StatisticsController.testInstallIds.first)
+            try await play("A", secondsAgo: 10, isAutoplay: true, on: app)
+            try await play("B", by: testDevice, secondsAgo: 10, on: app)
+
+            let response = try await activity(on: app)
+            #expect(response.events.isEmpty)
+            #expect(response.activeNow == 0)
+            #expect(response.perMinute.allSatisfy { $0 == 0 })
+        }
+    }
+
+    @Test func `A random or widget play shows once`() async throws {
+        try await withTestApp { app in
+            try await metric("didPlayRandomSound(Oi)", by: "a", secondsAgo: 11, on: app)
+            try await play("Oi", by: "a", secondsAgo: 10, on: app)
+            try await play("Tchau", by: "a", secondsAgo: 5, on: app)
+            try await play("Oi", by: "b", secondsAgo: 10, on: app)
+            try await metric("widgetDidPlaySound(ABC)", by: "c", secondsAgo: 101, on: app)
+            try await play("Do widget", by: "c", secondsAgo: 100, on: app)
+
+            let events = try await activity(on: app).events
+            #expect(events.map(\.kind) == [.playedSound, .playedSound, .playedRandomSound, .playedWidgetSound])
+            #expect(events.compactMap(\.subject) == ["Tchau", "Oi", "Oi"])
         }
     }
 }

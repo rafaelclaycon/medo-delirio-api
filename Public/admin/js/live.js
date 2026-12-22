@@ -35,6 +35,8 @@ const KINDS = {
     viewedReaction: ['🎭', 's5', () => 'abriu a reação', (s) => s],
     pinnedReaction: ['📌', 's5', () => 'fixou a reação', (s) => s],
     sharedReaction: ['📤', 's3', () => 'compartilhou uma reação'],
+    playedSound: ['📢', 's2', () => 'tocou', (s) => s],
+    playedSong: ['🎵', 's2', () => 'tocou a música', (s) => s],
     playedRandomSound: ['🎲', 's2', () => 'tocou um som aleatório', (s) => s],
     playedWidgetSound: ['🔊', 's2', () => 'tocou um som pelo widget'],
     favoritedSounds: ['⭐️', 's4', (s) => `favoritou ${sounds(s)}`],
@@ -101,8 +103,12 @@ export function liveSection() {
                 time,
             ),
         );
-        feed.prepend(row);
-        shown.unshift({ row, time, date });
+        // Plays arrive a few seconds late, and from older app versions hours late, so an
+        // event goes where its time puts it, which isn't always the top.
+        const place = shown.findIndex((item) => item.date <= date);
+        const at = place === -1 ? shown.length : place;
+        feed.insertBefore(row, shown[at]?.row ?? null);
+        shown.splice(at, 0, { row, time, date });
         for (const old of shown.splice(VISIBLE_EVENTS)) old.row.remove();
         newest = Math.max(newest, date);
         updateTimes();
@@ -117,6 +123,9 @@ export function liveSection() {
 
     function release() {
         clearTimeout(releaseTimer);
+        // What's older than everything on screen would come in and go right out.
+        const oldest = shown.length < VISIBLE_EVENTS ? 0 : shown.at(-1).date;
+        queue = queue.filter((event) => Date.parse(event.dateTime) - clockOffset > oldest);
         if (stopped || queue.length === 0) return;
         const gap = Math.min(MAX_GAP, POLL_EVERY / (queue.length + 1));
         show(queue.shift());
@@ -137,7 +146,9 @@ export function liveSection() {
             first = false;
         } else {
             // After a while in another tab, only the latest are worth playing.
-            queue = [...queue, ...fresh].slice(-VISIBLE_EVENTS * 2);
+            queue = [...queue, ...fresh]
+                .sort((a, b) => Date.parse(a.dateTime) - Date.parse(b.dateTime))
+                .slice(-VISIBLE_EVENTS * 2);
             release();
         }
 

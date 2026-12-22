@@ -8,8 +8,9 @@ import SQLiteNIO
 import Vapor
 
 /// What people are doing in the app right now. Built on `UsageMetric`, which the app
-/// sends as each thing happens. Plays and shares of sounds aren't here: the app only
-/// sends those once a day.
+/// sends as each thing happens, and `PlayLog`, which it sends seconds after a play. App
+/// versions from before that send a day of plays at once, so those show up late, at the
+/// time they happened. Shares of sounds aren't here: they're still sent once a day.
 struct LiveActivityController {
 
     static let maxEvents = 30
@@ -22,6 +23,16 @@ struct LiveActivityController {
     private static let maxRowsRead = 300
     /// How far ahead of the server a device's clock can be before its events are ignored.
     private static let clockTolerance: TimeInterval = 60
+    /// A random or widget play is also logged as a play, moments later.
+    private static let samePlayWindow: TimeInterval = 15
+
+    /// An event with what's needed to compare it with others, which isn't sent.
+    private struct Candidate {
+        let id: String
+        let installId: String
+        let date: Date
+        let event: LiveActivityEvent
+    }
 
     /// GET /api/v4/live-activity
     func getLiveActivityHandlerV4(req: Request) async throws -> LiveActivityResponse {
@@ -43,15 +54,22 @@ struct LiveActivityController {
               AND customInstallId NOT IN (\(testIdList))
             """
 
-        let feedRows = try await sqlite.query("""
-            SELECT id, originatingScreen, destinationScreen, dateTime
+        // A playlist advancing on its own isn't something someone did.
+        let playFilter = """
+            p.dateTime >= ? AND p.dateTime <= ?
+              AND p.isAutoplay = 0
+              AND p.installId NOT IN (\(testIdList))
+            """
+
+        let feedStart = now.addingTimeInterval(-Self.feedWindow).iso8601withFractionalSeconds
+        let metricRows = try await sqlite.query("""
+            SELECT id, customInstallId, originatingScreen, destinationScreen, dateTime
             FROM UsageMetric
             WHERE \(filter)
             ORDER BY dateTime DESC
             LIMIT \(Self.maxRowsRead)
-            """, [.text(now.addingTimeInterval(-Self.feedWindow).iso8601withFractionalSeconds), .text(latest)])
-
-        let events = feedRows.lazy.compactMap { row -> LiveActivityResponse.Event? in
+            """, [.text(feedStart), .text(latest)])
+        let metrics = metricRows.compactMap { row -> Candidate? in
             guard
                 let id = row.column("id")?.string,
                 let date = row.column("dateTime")?.string?.iso8601withFractionalSeconds,
@@ -60,26 +78,68 @@ struct LiveActivityController {
                     destinationScreen: row.column("destinationScreen")?.string ?? ""
                 )
             else { return nil }
-            return LiveActivityResponse.Event(
-                id: id,
-                kind: event.kind,
-                subject: event.subject,
-                dateTime: min(date, now).iso8601withFractionalSeconds
-            )
-        }.prefix(Self.maxEvents)
+            return Candidate(id: id, installId: row.column("customInstallId")?.string ?? "", date: date, event: event)
+        }
 
+        let playRows = try await sqlite.query("""
+            SELECT p.id, p.installId, p.contentType, p.dateTime, c.title
+            FROM PlayLog p
+            INNER JOIN MedoContent c ON c.id = p.contentId
+            WHERE \(playFilter)
+            ORDER BY p.dateTime DESC
+            LIMIT \(Self.maxRowsRead)
+            """, [.text(feedStart), .text(latest)])
+        let plays = playRows.compactMap { row -> Candidate? in
+            guard
+                let id = row.column("id")?.string,
+                let installId = row.column("installId")?.string,
+                let date = row.column("dateTime")?.string?.iso8601withFractionalSeconds
+            else { return nil }
+            let isSong = row.column("contentType")?.integer == ContentType.song.rawValue
+            let event = LiveActivityEvent(kind: isSong ? .playedSong : .playedSound, subject: row.column("title")?.string)
+            return Candidate(id: id, installId: installId, date: date, event: event)
+        }
+
+        let specialPlays = Dictionary(
+            grouping: metrics.filter { $0.event.kind == .playedRandomSound || $0.event.kind == .playedWidgetSound },
+            by: \.installId
+        )
+        let ownPlays = plays.filter { play in
+            !(specialPlays[play.installId] ?? []).contains { special in
+                abs(special.date.timeIntervalSince(play.date)) < Self.samePlayWindow
+                    && (special.event.subject == nil || special.event.subject == play.event.subject)
+            }
+        }
+
+        let events = (metrics + ownPlays)
+            .sorted { $0.date > $1.date }
+            .prefix(Self.maxEvents)
+            .map { candidate in
+                LiveActivityResponse.Event(
+                    id: candidate.id,
+                    kind: candidate.event.kind,
+                    subject: candidate.event.subject,
+                    dateTime: min(candidate.date, now).iso8601withFractionalSeconds
+                )
+            }
+
+        let activeStart = now.addingTimeInterval(-Self.activeWindow).iso8601withFractionalSeconds
+        // UNION drops repeats, so someone in both tables counts once.
         let activeRows = try await sqlite.query("""
-            SELECT COUNT(DISTINCT customInstallId) AS total
-            FROM UsageMetric
-            WHERE \(filter)
-            """, [.text(now.addingTimeInterval(-Self.activeWindow).iso8601withFractionalSeconds), .text(latest)])
+            SELECT COUNT(*) AS total FROM (
+                SELECT customInstallId AS installId FROM UsageMetric WHERE \(filter)
+                UNION
+                SELECT p.installId FROM PlayLog p WHERE \(playFilter)
+            )
+            """, [.text(activeStart), .text(latest), .text(activeStart), .text(latest)])
 
         let chartStart = now.addingTimeInterval(-Double(Self.chartMinutes) * 60)
+        let chartStartText = chartStart.iso8601withFractionalSeconds
         let chartRows = try await sqlite.query("""
-            SELECT dateTime
-            FROM UsageMetric
-            WHERE \(filter)
-            """, [.text(chartStart.iso8601withFractionalSeconds), .text(latest)])
+            SELECT dateTime FROM UsageMetric WHERE \(filter)
+            UNION ALL
+            SELECT p.dateTime FROM PlayLog p WHERE \(playFilter)
+            """, [.text(chartStartText), .text(latest), .text(chartStartText), .text(latest)])
         var perMinute = Array(repeating: 0, count: Self.chartMinutes)
         for row in chartRows {
             guard let date = row.column("dateTime")?.string?.iso8601withFractionalSeconds else { continue }
@@ -88,7 +148,7 @@ struct LiveActivityController {
         }
 
         return LiveActivityResponse(
-            events: Array(events),
+            events: events,
             activeNow: activeRows.first?.column("total")?.integer ?? 0,
             perMinute: perMinute,
             generatedAt: now.iso8601withFractionalSeconds
