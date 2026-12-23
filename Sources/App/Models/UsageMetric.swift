@@ -61,4 +61,13 @@ final class UsageMetric: Model, Content, @unchecked Sendable {
         self.currentTimeZone = currentTimeZone
     }
 
+    /// Takes out the name of the person's folder, which app versions before 14.1 send as
+    /// "FolderDetailView(🎉 Festa)". People name their own folders, so it's never stored.
+    /// Other screens' parentheses stay: they hold names from our own catalog, like an author's.
+    func removeFolderName() {
+        let screen = originatingScreen.prefix { $0 != "(" }
+        guard screen == "FolderDetailView" || destinationScreen.hasPrefix("didRemoveManySoundsFromFolder") else { return }
+        originatingScreen = String(screen)
+    }
+
 }

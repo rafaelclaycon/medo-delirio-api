@@ -10,7 +10,7 @@ import Foundation
 /// Read from a `UsageMetric` row, except for plays, which come from `PlayLog`, and shares
 /// of sounds and songs, from `ShareCountStat`, and searches, from `SearchLog`. Only the events listed here get through:
 /// errors, background sync, donations and anything new stay out until someone adds them.
-/// That's also what keeps folder names, which people make up and the app sends as part of
+/// That's also what keeps folder names, which people make up and older rows have as part of
 /// `originatingScreen`, from ever leaving the server. No Vapor, so it's unit tested.
 struct LiveActivityEvent: Equatable {
 

@@ -68,6 +68,7 @@ struct ClientLoggingController {
     
     func postUsageMetricHandlerV2(req: Request) async throws -> HTTPStatus {
         let metric = try req.content.decode(UsageMetric.self)
+        metric.removeFolderName()
         try await req.db.transaction { transaction in
             try await metric.save(on: transaction)
         }
