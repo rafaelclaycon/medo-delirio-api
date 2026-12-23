@@ -1,6 +1,6 @@
 # Política de Privacidade: mudanças para as buscas e o "Enviar dados de uso"
 
-Rascunho para publicar em site.medodelirioios.com **antes** de lançar a versão do app que envia as buscas. A versão 14 é um palpite: troque se for outra. Os números das seções são os da política atual (última atualização em 11/12/2026).
+Rascunho para publicar em site.medodelirioios.com **antes** de lançar a versão 14.1 do app, a primeira que envia as buscas. Os números das seções são os da política atual (última atualização em 11/12/2026).
 
 ## Topo: tabela de alterações
 
@@ -8,7 +8,7 @@ Atualize "Última atualização" e acrescente a linha:
 
 | Data de Alteração | Versão do App | Resumo das Alterações |
 |---|---|---|
-| DD/MM/AA | 14 | Informa que os termos buscados no App passam a ser enviados e ficam ligados ao identificador de instalação por cerca de 24 horas (seções 2.3, 2.4, 2.6, 4 e 8). Explica que as métricas de uso são ligadas ao identificador de instalação (seções 2.4, 4 e 8). Adiciona a opção de desligar o envio de dados de uso (seções 2.4, 2.7 e 11). Inclui as estatísticas de reprodução na seção 2.4. |
+| DD/MM/AA | 14.1 | Informa que os termos buscados no App passam a ser enviados e ficam ligados ao identificador de instalação por cerca de 24 horas (seções 2.3, 2.4, 2.6, 4 e 8). Explica que as métricas de uso são ligadas ao identificador de instalação (seções 2.4, 4 e 8). Adiciona a opção de desligar o envio de dados de uso (seções 2.4, 2.7 e 11). Inclui as estatísticas de reprodução na seção 2.4. Informa que o nome das reações fixadas e desafixadas é enviado (seções 2.3 e 2.4). |
 
 ## 2.3 Dados armazenados localmente
 
@@ -16,11 +16,16 @@ Troque "Buscas recentes" por:
 
 > - Lista de buscas recentes (os termos buscados também são enviados ao nosso servidor, como explica a seção 2.4)
 
+E troque "Reações fixadas" por:
+
+> - Reações fixadas (quando você fixa ou desafixa uma reação, o nome dela também é enviado ao nosso servidor, como explica a seção 2.4)
+
 ## 2.4 Dados enviados ao nosso servidor
 
 Em "Métricas de uso", troque "Telas visualizadas e ações realizadas (de forma agregada)" por:
 
 > - Telas visualizadas e ações realizadas, incluindo a abertura do App, junto com o identificador de instalação
+> - Nome da reação que você fixa ou desafixa, junto com o identificador de instalação
 
 E acrescente ao final:
 
@@ -28,7 +33,7 @@ E acrescente ao final:
 
 Depois de "Métricas de uso", acrescente:
 
-> Termos buscados (a partir da versão 14):
+> Termos buscados (a partir da versão 14.1):
 > - O texto da busca, em minúsculas e sem acentos
 > - Onde você buscou (vírgulas ou episódios)
 > - Se a busca encontrou algum resultado
@@ -55,7 +60,7 @@ Remova "O conteúdo das suas buscas".
 
 Acrescente ao final:
 
-> A partir da versão 14, desligar "Enviar dados de uso" em Configurações > Privacidade também desliga o Firebase Analytics. Os relatórios de falhas (Firebase Crashlytics) continuam sendo enviados, porque são necessários para corrigir problemas do App.
+> A partir da versão 14.1, desligar "Enviar dados de uso" em Configurações > Privacidade também desliga o Firebase Analytics. Os relatórios de falhas (Firebase Crashlytics) continuam sendo enviados, porque são necessários para corrigir problemas do App.
 
 ## 4. Como Usamos as Informações
 
