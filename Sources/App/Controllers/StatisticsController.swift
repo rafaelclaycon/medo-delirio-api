@@ -770,6 +770,7 @@ struct StatisticsController {
             WHERE \(dateFilter)
               AND destinationScreen IS NOT NULL
               AND destinationScreen NOT IN ('', 'didOpenApp', 'didLeaveApp')
+              AND \(UsageMetric.withoutFalseLinkSharesSQL)
               AND LOWER(originatingScreen) NOT LIKE '%retro%'
             GROUP BY screen_name
             ORDER BY view_count DESC
@@ -782,6 +783,7 @@ struct StatisticsController {
             WHERE \(dateFilter)
               AND destinationScreen IS NOT NULL
               AND destinationScreen NOT IN ('', 'didOpenApp', 'didLeaveApp')
+              AND \(UsageMetric.withoutFalseLinkSharesSQL)
               AND LOWER(originatingScreen) NOT LIKE '%retro%'
         """
 

@@ -51,6 +51,7 @@ struct LiveEvents {
             SELECT id, customInstallId, originatingScreen, destinationScreen, dateTime
             FROM UsageMetric
             WHERE \(Self.metricFilter)
+              AND \(UsageMetric.withoutFalseLinkSharesSQL)
             ORDER BY dateTime DESC
             LIMIT \(maxRows)
             """, range)

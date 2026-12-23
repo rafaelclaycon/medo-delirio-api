@@ -13,10 +13,10 @@ struct VersionAndNavigationAnalyticsTests {
         ).save(on: app.db)
     }
 
-    private func metric(_ destination: String, from origin: String = "soundsTab", at dateTime: String, on app: Application) async throws {
+    private func metric(_ destination: String, from origin: String = "soundsTab", appVersion: String = "13.8", at dateTime: String, on app: Application) async throws {
         try await UsageMetric(
             customInstallId: "install", originatingScreen: origin, destinationScreen: destination,
-            systemName: "iOS", isiOSAppOnMac: false, appVersion: "13.8",
+            systemName: "iOS", isiOSAppOnMac: false, appVersion: appVersion,
             dateTime: dateTime, currentTimeZone: "America/Sao_Paulo"
         ).save(on: app.db)
     }
@@ -57,9 +57,11 @@ struct VersionAndNavigationAnalyticsTests {
             try await metric("didViewAuthorsTab", at: daysAgo(1), on: app)
             for i in 0..<8 { try await metric("didViewEpisode(\(i))", at: daysAgo(1), on: app) }
             for i in 0..<10 { try await metric("didFinishEpisode(\(i))", at: daysAgo(1), on: app) }
-            // Left out: opening and leaving, Retro screens, empty destinations and old metrics.
+            for _ in 0..<11 { try await metric("didShareLink(ABC)", appVersion: "14.1", at: daysAgo(1), on: app) }
+            // Left out: opening and leaving, link shares before 14.1, Retro screens, empty destinations and old metrics.
             try await metric("didOpenApp", at: daysAgo(1), on: app)
             try await metric("didLeaveApp", at: daysAgo(1), on: app)
+            try await metric("didShareLink(ABC)", appVersion: "14", at: daysAgo(1), on: app)
             try await metric("soundsTab", from: "Retro2025Story", at: daysAgo(1), on: app)
             try await metric("soundsTab", from: "showRETRO", at: daysAgo(1), on: app)
             try await metric("", at: daysAgo(1), on: app)
@@ -71,6 +73,7 @@ struct VersionAndNavigationAnalyticsTests {
                 #expect(Set(json.keys) == ["top_screens", "total_views"])
                 let response = try res.content.decode(NavigationAnalyticsResponse.self)
                 #expect(response.top_screens.map { "\($0.id) \($0.screen_name) \($0.view_count)" } == [
+                    "didShareLink(ABC) didShareLink(ABC) 11",
                     "didFinishEpisode didFinishEpisode 10",
                     "didViewSpecificAuthor didViewSpecificAuthor 9",
                     "didViewSpecificEpisode didViewSpecificEpisode 8",
@@ -82,7 +85,7 @@ struct VersionAndNavigationAnalyticsTests {
                     "didAddManySoundsToFavorites didAddManySoundsToFavorites 2",
                     "didViewAuthorsTab didViewAuthorsTab 1"
                 ])
-                #expect(response.total_views == 55)
+                #expect(response.total_views == 66)
             }
         }
     }

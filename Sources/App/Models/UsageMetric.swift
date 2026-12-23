@@ -61,6 +61,14 @@ final class UsageMetric: Model, Content, @unchecked Sendable {
         self.currentTimeZone = currentTimeZone
     }
 
+    /// SQL that leaves out link shares from app versions before 14.1. Those send `didShareLink`
+    /// whenever the system asks for the link, so just opening an episode or a reaction looks
+    /// like sharing it, and there's no telling which ones were real.
+    ///
+    /// As a number, "13.3.1" is 13.3 and "14.10" is 14.1, which is enough on each side of 14.1.
+    static let withoutFalseLinkSharesSQL =
+        "NOT (destinationScreen LIKE 'didShareLink(%' AND CAST(appVersion AS REAL) < 14.1)"
+
     /// Takes out the name of the person's folder, which app versions before 14.1 send as
     /// "FolderDetailView(🎉 Festa)". People name their own folders, so it's never stored.
     /// Other screens' parentheses stay: they hold names from our own catalog, like an author's.

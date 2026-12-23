@@ -9,11 +9,11 @@ struct LiveActivityTests {
 
     private func metric(
         _ destination: String, from origin: String = "", by installId: String = "install",
-        secondsAgo: Double, on app: Application
+        appVersion: String = "13.8", secondsAgo: Double, on app: Application
     ) async throws {
         try await UsageMetric(
             customInstallId: installId, originatingScreen: origin, destinationScreen: destination,
-            systemName: "iOS", isiOSAppOnMac: false, appVersion: "13.8",
+            systemName: "iOS", isiOSAppOnMac: false, appVersion: appVersion,
             dateTime: Date().addingTimeInterval(-secondsAgo).iso8601withFractionalSeconds,
             currentTimeZone: "GMT-3"
         ).save(on: app.db)
@@ -251,6 +251,19 @@ struct LiveActivityTests {
             let events = try await activity(on: app).events
             #expect(events.map(\.kind) == [.searchedWithoutResults, .searched])
             #expect(events.compactMap(\.subject) == ["xyz", "lula"])
+        }
+    }
+
+    /// Those versions send one just for opening the screen.
+    @Test(arguments: [("12.8.4", false), ("13.3.1", false), ("14", false), ("14.1", true), ("14.1.1", true), ("14.10", true), ("15", true)])
+    func `Link shares only show from version 14_1 on`(version: String, isShown: Bool) async throws {
+        try await withTestApp { app in
+            try await metric("didViewReaction(teste)", from: "ReactionDetailView", appVersion: version, secondsAgo: 20, on: app)
+            try await metric("didShareLink(ABC)", from: "ReactionDetail", appVersion: version, secondsAgo: 10, on: app)
+
+            let expected: [LiveActivityEvent.Kind] = isShown ? [.viewedReaction, .sharedReaction] : [.viewedReaction]
+            #expect(try await activity(on: app).events.map(\.kind) == expected.reversed())
+            #expect(try await journeys(on: app).map { $0.events.map(\.kind) } == [expected])
         }
     }
 
