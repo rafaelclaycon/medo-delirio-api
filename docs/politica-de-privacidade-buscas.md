@@ -8,7 +8,7 @@ Atualize "Última atualização" e acrescente a linha:
 
 | Data de Alteração | Versão do App | Resumo das Alterações |
 |---|---|---|
-| DD/MM/AA | 14.1 | Informa que os termos buscados no App passam a ser enviados e ficam ligados ao identificador de instalação por cerca de 24 horas (seções 2.3, 2.4, 2.6, 4 e 8). Explica que as métricas de uso são ligadas ao identificador de instalação (seções 2.4, 4 e 8). Adiciona a opção de desligar o envio de dados de uso (seções 2.4, 2.7 e 11). Inclui as estatísticas de reprodução na seção 2.4. Informa que o nome das reações fixadas e desafixadas é enviado (seções 2.3 e 2.4). |
+| DD/MM/AA | 14.1 | Informa que os termos buscados no App passam a ser enviados e ficam ligados ao identificador de instalação por cerca de 24 horas (seções 2.3, 2.4, 2.6, 4 e 8). Explica que as métricas de uso são ligadas ao identificador de instalação (seções 2.4, 4 e 8). Adiciona a opção de desligar o envio de dados de uso (seções 2.4, 2.7 e 11). Inclui as estatísticas de reprodução na seção 2.4. Informa que o nome das reações fixadas e desafixadas é enviado (seções 2.3 e 2.4). Informa que o sinal periódico de atividade diz se o envio de dados de uso está ligado (seções 2.4 e 11). |
 
 ## 2.3 Dados armazenados localmente
 
@@ -54,6 +54,10 @@ Depois de "Estatísticas de compartilhamento", acrescente (o App já envia estes
 >
 > Você pode desligar o envio das estatísticas de compartilhamento e de reprodução em Configurações > Privacidade > Tendências.
 
+Em "Sinal periódico de atividade", acrescente:
+
+> - A partir da versão 14.1, o sinal também informa se a opção "Enviar dados de uso" está ligada ou desligada. Assim sabemos quantas pessoas a desligaram. O sinal vai junto com o identificador de instalação e é enviado nos dois casos.
+
 ## 2.6 Dados que NÃO coletamos
 
 Remova "O conteúdo das suas buscas".
@@ -89,7 +93,7 @@ E acrescente:
 
 Acrescente:
 
-> - Dados de uso: Você pode desligar o envio de métricas de uso, termos buscados e dados do Firebase Analytics em Configurações > Privacidade, na opção "Enviar dados de uso". Os relatórios de falhas e o sinal periódico de atividade continuam sendo enviados.
+> - Dados de uso: Você pode desligar o envio de métricas de uso, termos buscados e dados do Firebase Analytics em Configurações > Privacidade, na opção "Enviar dados de uso". Os relatórios de falhas e o sinal periódico de atividade, que informa se essa opção está ligada, continuam sendo enviados.
 
 ## App Store Connect
 

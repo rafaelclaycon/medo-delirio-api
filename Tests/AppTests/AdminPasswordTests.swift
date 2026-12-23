@@ -48,6 +48,7 @@ struct AdminPasswordTests {
         "GET /api/v4/search-terms",
         "GET /api/v4/share-clip-analytics",
         "GET /api/v4/unique-users",
+        "GET /api/v4/usage-data-opt-out",
         "GET /api/v4/version-adoption-daily/:days",
         "GET /api/v4/version-distribution",
         "GET /api/v4/version-signals-hourly/:date",

@@ -31,6 +31,10 @@ final class StillAliveSignal: Model, Content, @unchecked Sendable {
     
     @Field(key: "dateTime")
     var dateTime: String
+
+    /// The app's "Enviar dados de uso" switch. `nil` from app versions before 14.1.
+    @OptionalField(key: "isUsageDataEnabled")
+    var isUsageDataEnabled: Bool?
     
     init() { }
     
@@ -42,7 +46,8 @@ final class StillAliveSignal: Model, Content, @unchecked Sendable {
          isiOSAppOnMac: Bool,
          appVersion: String,
          currentTimeZone: String,
-         dateTime: String) {
+         dateTime: String,
+         isUsageDataEnabled: Bool? = nil) {
         self.id = id
         self.installId = installId
         self.modelName = modelName
@@ -52,6 +57,7 @@ final class StillAliveSignal: Model, Content, @unchecked Sendable {
         self.appVersion = appVersion
         self.currentTimeZone = currentTimeZone
         self.dateTime = dateTime
+        self.isUsageDataEnabled = isUsageDataEnabled
     }
 
 }

@@ -1991,6 +1991,63 @@ extension StatisticsController {
             generatedAt: generatedAt
         )
     }
+
+    // MARK: - Usage Data Opt-Out
+
+    /// How many active users turned "Enviar dados de uso" off, from the daily still-alive
+    /// signal, which the app sends either way.
+    ///
+    /// `?activeDays=N` (default 30) sets the activity window. Each install counts by its
+    /// latest answer; see `UsageDataOptOutResponse` for the field semantics.
+    func getUsageDataOptOutHandlerV4(req: Request) async throws -> UsageDataOptOutResponse {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
+            throw Abort(.forbidden)
+        }
+        guard let sqlite = req.db as? SQLiteDatabase else {
+            throw Abort(.internalServerError)
+        }
+
+        let activeDays = max((try? req.query.get(Int.self, at: "activeDays")) ?? 30, 1)
+        let now = Date()
+        let cutoff = now.addingTimeInterval(-Double(activeDays) * 86_400).iso8601withFractionalSeconds
+        let testIdList = Self.testInstallIds.map { "'\($0)'" }.joined(separator: ",")
+
+        // With MAX, SQLite takes the other columns from the row that has it.
+        let row = try await sqlite.query("""
+            WITH active AS (
+                SELECT installId, isUsageDataEnabled, dateTime
+                FROM StillAliveSignal
+                WHERE dateTime >= ?
+                  AND \(Self.excludeSimulatorsClause)
+                  AND installId NOT IN (\(testIdList))
+            ),
+            latest AS (
+                SELECT installId, isUsageDataEnabled, MAX(dateTime)
+                FROM active
+                WHERE isUsageDataEnabled IS NOT NULL
+                GROUP BY installId
+            )
+            SELECT
+                (SELECT COUNT(DISTINCT installId) FROM active) AS activeUsers,
+                (SELECT COUNT(*) FROM latest) AS reportingUsers,
+                (SELECT COUNT(*) FROM latest WHERE isUsageDataEnabled = 0) AS optedOutUsers
+            """, [.text(cutoff)]).first
+
+        let reportingUsers = row?.column("reportingUsers")?.integer ?? 0
+        let optedOutUsers = row?.column("optedOutUsers")?.integer ?? 0
+        let percentage = reportingUsers > 0
+            ? (Double(optedOutUsers) / Double(reportingUsers) * 10_000).rounded() / 100
+            : 0
+
+        return UsageDataOptOutResponse(
+            activeDays: activeDays,
+            activeUsers: row?.column("activeUsers")?.integer ?? 0,
+            reportingUsers: reportingUsers,
+            optedOutUsers: optedOutUsers,
+            percentage: percentage,
+            generatedAt: now.iso8601withFractionalSeconds
+        )
+    }
 }
 
 // MARK: - Election Live Activity
@@ -2476,6 +2533,9 @@ extension StatisticsController: RouteCollection {
 
         // Watch Pairing Analytics
         v4.get("watch-pairing-rate", use: getWatchPairingRateHandlerV4)
+
+        // Usage Data Opt-Out
+        v4.get("usage-data-opt-out", use: getUsageDataOptOutHandlerV4)
 
         // Games Analytics
         v4.get("games-analytics", use: getGamesAnalyticsHandlerV4)

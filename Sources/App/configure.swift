@@ -73,6 +73,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(AddShareCountStatDateTimeIndex())
     app.migrations.add(CreateSearchTermCount())
     app.migrations.add(CreateSearchLog())
+    app.migrations.add(AddIsUsageDataEnabledToStillAliveSignal())
 
     try await app.autoMigrate()
 

@@ -124,6 +124,7 @@ struct RoutesTests {
         "GET /api/v4/sound-play-count-stats-from/:date → Array<TopPlayedItem>",
         "GET /api/v4/top-3-reactions → Array<Reaction>",
         "GET /api/v4/unique-users → UniqueUsersResponse",
+        "GET /api/v4/usage-data-opt-out → UsageDataOptOutResponse",
         "GET /api/v4/version-adoption-daily/:days → VersionAdoptionDailyResponse",
         "GET /api/v4/version-distribution → VersionDistributionResponse",
         "GET /api/v4/version-signals-hourly/:date → VersionSignalsHourlyResponse",

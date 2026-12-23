@@ -158,6 +158,7 @@ export function overviewPage() {
         daily: source(() => api.get('v3/active-users-daily-last-30-days')),
         devices: source(() => api.get('v3/device-analytics')),
         watch: source(() => api.get('v4/watch-pairing-rate?activeDays=30')),
+        optOut: source(() => api.get('v4/usage-data-opt-out?activeDays=30')),
         navigation: source(async () => {
             const [data, reactions] = await Promise.all([
                 api.get('v3/navigation-analytics'),
@@ -363,6 +364,22 @@ export function overviewPage() {
         );
     });
 
+    const optOut = section('Dados de uso desligados', sources.optOut, (data, body) => {
+        const unknown = Math.max(0, data.activeUsers - data.reportingUsers);
+        if (data.reportingUsers === 0) add(body, empty('Ninguém reportou ainda. O app informa isso a partir da versão 14.1.'));
+        else {
+            add(body, tile(
+                'desligaram “Enviar dados de uso”',
+                fmt.int(data.optedOutUsers),
+                `${fmt.pct(data.percentage)} de ${fmt.int(data.reportingUsers)} usuários que reportaram o dado (janela de ${data.activeDays} dias)`,
+            ));
+        }
+        if (unknown > 0) {
+            add(body, h('p', { class: 'note' },
+                `${fmt.int(unknown)} usuários ativos ainda não reportaram (versão anterior à 14.1) e não entram no cálculo.`));
+        }
+    });
+
     const navigation = section('Telas mais acessadas', sources.navigation, (data, body) => {
         // Views of one reaction are a different kind of number, so they stay out of the
         // ranking and of its total.
@@ -467,7 +484,7 @@ export function overviewPage() {
     // Wiring
 
     const page = screen('Visão Geral', Object.values(sources),
-        [unique, active, daily, iosVersions, deviceModels, deviceTypes, timezones, watch, navigation, latest, hourly, distribution, trend]);
+        [unique, active, daily, iosVersions, deviceModels, deviceTypes, timezones, watch, optOut, navigation, latest, hourly, distribution, trend]);
 
     const datePicker = h('input', {
         type: 'date', value: rolloutDate, max: rolloutDate, 'aria-label': 'Dia da adoção por hora',
@@ -494,6 +511,8 @@ export function overviewPage() {
                 deviceTypes.el,
                 timezones.el,
                 watch.el,
+                h('h2', null, 'Privacidade'),
+                optOut.el,
                 h('h2', null, 'Navegação no app'),
                 navigation.el,
             ),
