@@ -24,8 +24,10 @@ E troque "Reações fixadas" por:
 
 Em "Métricas de uso", troque "Telas visualizadas e ações realizadas (de forma agregada)" por:
 
-> - Telas visualizadas e ações realizadas, incluindo a abertura do App, junto com o identificador de instalação
+> - Telas visualizadas e ações realizadas, incluindo a abertura e a saída do App, junto com o identificador de instalação
 > - Nome da reação que você fixa ou desafixa, junto com o identificador de instalação
+> - Nome do autor, da reação ou do episódio que você abre, e do episódio que você ouve ou termina de ouvir, junto com o identificador de instalação
+> - Que você favoritou sons ou adicionou sons a uma pasta, e quantos, mas nunca quais sons nem o nome da pasta (exceto na Pesquisa de Pastas, se você participar)
 
 E acrescente ao final:
 

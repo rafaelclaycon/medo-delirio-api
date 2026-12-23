@@ -68,6 +68,15 @@ struct LiveActivityTests {
         ("GameView", "didFinishGame(whoseFace, score: 10, hits: 1, rounds: 10, avgSeconds: nil, newRecord: false)",
          LiveActivityEvent(kind: .finishedGame, subject: "whoseFace")),
         ("MainContentView", "didAddManySoundsToFavorites(3)", LiveActivityEvent(kind: .favoritedSounds, subject: "3")),
+        ("SearchResultsView", "didAddSoundToFavorites", LiveActivityEvent(kind: .favoritedSounds, subject: "1")),
+        ("MainContentView", "didAddSoundToFolder", LiveActivityEvent(kind: .addedSoundsToFolder, subject: "1")),
+        ("MainContentView", "didViewSoundsTab", LiveActivityEvent(kind: .viewedScreen, subject: "sounds")),
+        ("MainContentView", "didViewAuthorsTab", LiveActivityEvent(kind: .viewedScreen, subject: "authors")),
+        ("AuthorDetailView", "didViewAuthor(Fulano (o outro))", LiveActivityEvent(kind: .viewedAuthor, subject: "Fulano (o outro)")),
+        ("FolderDetailView", "didViewFolder", LiveActivityEvent(kind: .viewedFolder)),
+        ("MainView", "didLeaveApp", LiveActivityEvent(kind: .leftApp)),
+        ("EpisodeDetail", "didViewEpisode(Dia 1 (parte 2))", LiveActivityEvent(kind: .viewedEpisode, subject: "Dia 1 (parte 2)")),
+        ("EpisodePlayer", "didFinishEpisode(Dia 1)", LiveActivityEvent(kind: .finishedEpisode, subject: "Dia 1")),
     ])
     func `Known events are read`(origin: String, destination: String, expected: LiveActivityEvent) {
         #expect(LiveActivityEvent(originatingScreen: origin, destinationScreen: destination) == expected)
@@ -232,9 +241,10 @@ struct LiveActivityTests {
         ])
     }
 
-    @Test func `Searches join the feed, and opening the app doesn't`() async throws {
+    @Test func `Searches join the feed, and opening or leaving the app doesn't`() async throws {
         try await withTestApp { app in
             try await metric("didOpenApp", secondsAgo: 30, on: app)
+            try await metric("didLeaveApp", secondsAgo: 5, on: app)
             try await search("lula", secondsAgo: 20, on: app)
             try await search("xyz", foundResults: false, secondsAgo: 10, on: app)
 
@@ -273,6 +283,33 @@ struct LiveActivityTests {
                 [.openedApp, .searched, .playedSound, .sharedSound, .viewedScreen],
             ])
             #expect(Set(journeys.map(\.id)).count == 2)
+        }
+    }
+
+    /// The app reports the first screen moments before the opening.
+    @Test func `An opening comes before the first screen`() async throws {
+        try await withTestApp { app in
+            try await metric("didViewYouTab", secondsAgo: 60, on: app)
+            try await metric("didViewSoundsTab", secondsAgo: 30.01, on: app)
+            try await metric("didOpenApp", secondsAgo: 30, on: app)
+            try await metric("didViewReactionsTab", secondsAgo: 29, on: app)
+
+            let journeys = try await journeys(on: app)
+            #expect(journeys.map { $0.events.map(\.kind) } == [[.viewedScreen, .openedApp, .viewedScreen, .viewedScreen]])
+            #expect(journeys.first?.events.map(\.subject) == ["you", nil, "sounds", "reactions"])
+        }
+    }
+
+    @Test func `Leaving and coming right back stay in order`() async throws {
+        try await withTestApp { app in
+            try await metric("didOpenApp", secondsAgo: 60, on: app)
+            try await metric("didViewYouTab", secondsAgo: 50, on: app)
+            try await metric("didLeaveApp", secondsAgo: 11, on: app)
+            try await metric("didOpenApp", secondsAgo: 10, on: app)
+            try await metric("didLeaveApp", secondsAgo: 5, on: app)
+
+            let journeys = try await journeys(on: app)
+            #expect(journeys.map { $0.events.map(\.kind) } == [[.openedApp, .viewedScreen, .leftApp, .openedApp, .leftApp]])
         }
     }
 

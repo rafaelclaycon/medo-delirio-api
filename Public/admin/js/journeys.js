@@ -122,7 +122,8 @@ function lane(journey, face) {
         const last = shown.at(-1)?.step;
         if (!last) return;
         // While steps are still coming, the walker stays close to the last one.
-        tail.style.width = `${reach(queue.length ? 0 : Date.now() - last.until)}px`;
+        // Someone who left isn't walking anywhere.
+        tail.style.width = `${reach(queue.length || last.kind === 'leftApp' ? 0 : Date.now() - last.until)}px`;
     }
 
     function follow(smooth) {
@@ -162,7 +163,7 @@ function lane(journey, face) {
     function tick() {
         const last = events.at(-1).date;
         const idle = Date.now() - last > IDLE_AFTER;
-        el.classList.toggle('is-idle', idle);
+        el.classList.toggle('is-idle', idle || events.at(-1).kind === 'leftApp');
         const span = last - events[0].date;
         summary.textContent = [
             `${fmt.int(events.length)} ${events.length === 1 ? 'ação' : 'ações'}${span >= LABEL_AFTER ? ` em ${duration(span)}` : ''}`,

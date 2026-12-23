@@ -34,6 +34,10 @@ const LAST_SUPPORTED = {
 /** `didViewSoundsTab` → "Sounds Tab". The same rules as `ScreenViewStat.displayName`. */
 function screenTitle(screenName, reactionTitles = new Map()) {
     if (screenName === 'didViewSpecificReaction') return 'Reactions (Categorias)';
+    if (screenName === 'didViewSpecificAuthor') return 'Author Detail';
+    if (screenName === 'didViewSpecificEpisode') return 'Episode Detail';
+    if (screenName === 'didViewFolder') return 'Folder Detail';
+    if (screenName === 'didFinishEpisode') return 'Finished Episode';
 
     // The app logs a shared reaction link as didShareLink(<reaction ID>).
     const shared = /^didShareLink\((.+)\)$/.exec(screenName);

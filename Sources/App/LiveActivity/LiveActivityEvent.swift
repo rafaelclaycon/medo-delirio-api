@@ -17,7 +17,9 @@ struct LiveActivityEvent: Equatable {
     enum Kind: String, Codable, CaseIterable {
         /// `subject` is a screen's key, like "episodes".
         case viewedScreen
+        case viewedEpisode
         case playedEpisode
+        case finishedEpisode
         case bookmarkedEpisode
         case sharedEpisode
         case tappedChapter
@@ -26,6 +28,10 @@ struct LiveActivityEvent: Equatable {
         case viewedReaction
         case pinnedReaction
         case sharedReaction
+        /// `subject` is the author's name.
+        case viewedAuthor
+        /// Never which one: people name their own folders.
+        case viewedFolder
         /// `subject` is the title.
         case playedSound
         /// `subject` is the title.
@@ -52,6 +58,8 @@ struct LiveActivityEvent: Equatable {
         case startedElectionActivity
         /// Only in journeys: in the feed, it would push everything else out.
         case openedApp
+        /// Locking the phone counts too. Only in journeys, like `openedApp`.
+        case leftApp
         /// `subject` is what they typed.
         case searched
         /// `subject` is what they typed.
@@ -88,8 +96,12 @@ struct LiveActivityEvent: Equatable {
         }
 
         switch action {
+        case "didViewEpisode":
+            self.init(kind: .viewedEpisode, subject: argument)
         case "didPlayEpisode":
             self.init(kind: .playedEpisode, subject: argument)
+        case "didFinishEpisode":
+            self.init(kind: .finishedEpisode, subject: argument)
         case "didAddBookmarkToEpisode":
             self.init(kind: .bookmarkedEpisode)
         case "didTapShare":
@@ -108,12 +120,20 @@ struct LiveActivityEvent: Equatable {
             self.init(kind: .viewedReaction, subject: argument)
         case "pinnedReaction":
             self.init(kind: .pinnedReaction, subject: argument)
+        case "didViewAuthor":
+            self.init(kind: .viewedAuthor, subject: argument)
+        case "didViewFolder":
+            self.init(kind: .viewedFolder)
         case "didPlayRandomSound":
             self.init(kind: .playedRandomSound, subject: argument)
         case "widgetDidPlaySound":
             self.init(kind: .playedWidgetSound)
+        case "didAddSoundToFavorites":
+            self.init(kind: .favoritedSounds, subject: "1")
         case "didAddManySoundsToFavorites":
             self.init(kind: .favoritedSounds, subject: argument)
+        case "didAddSoundToFolder":
+            self.init(kind: .addedSoundsToFolder, subject: "1")
         case "didAddManySoundsToFolder":
             self.init(kind: .addedSoundsToFolder, subject: argument)
         case "didStartGame":
@@ -130,6 +150,8 @@ struct LiveActivityEvent: Equatable {
             self.init(kind: .openedNotification)
         case "didOpenApp":
             self.init(kind: .openedApp)
+        case "didLeaveApp":
+            self.init(kind: .leftApp)
         case "election_live_activity_started":
             self.init(kind: .startedElectionActivity)
         default:
@@ -142,6 +164,7 @@ struct LiveActivityEvent: Equatable {
     }
 
     private static let screens = [
+        "didViewSoundsTab": "sounds",
         "didViewEpisodesScreen": "episodes",
         "didViewReactionsTab": "reactions",
         "didViewTrendsTab": "trends",

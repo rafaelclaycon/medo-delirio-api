@@ -757,6 +757,9 @@ struct StatisticsController {
             SELECT 
                 CASE 
                     WHEN destinationScreen LIKE 'didViewReaction%' AND destinationScreen != 'didViewReactionsTab' THEN 'didViewSpecificReaction'
+                    WHEN destinationScreen LIKE 'didViewAuthor(%' THEN 'didViewSpecificAuthor'
+                    WHEN destinationScreen LIKE 'didViewEpisode(%' THEN 'didViewSpecificEpisode'
+                    WHEN destinationScreen LIKE 'didFinishEpisode(%' THEN 'didFinishEpisode'
                     WHEN destinationScreen LIKE 'didAddManySoundsToFavorites%' THEN 'didAddManySoundsToFavorites'
                     WHEN destinationScreen LIKE 'didPlayRandomSound%' THEN 'didPlayRandomSound'
                     WHEN destinationScreen LIKE 'pinnedReaction%' THEN 'pinnedReaction'
@@ -766,7 +769,7 @@ struct StatisticsController {
             FROM UsageMetric
             WHERE \(dateFilter)
               AND destinationScreen IS NOT NULL
-              AND destinationScreen NOT IN ('', 'didOpenApp')
+              AND destinationScreen NOT IN ('', 'didOpenApp', 'didLeaveApp')
               AND LOWER(originatingScreen) NOT LIKE '%retro%'
             GROUP BY screen_name
             ORDER BY view_count DESC
@@ -778,7 +781,7 @@ struct StatisticsController {
             FROM UsageMetric
             WHERE \(dateFilter)
               AND destinationScreen IS NOT NULL
-              AND destinationScreen NOT IN ('', 'didOpenApp')
+              AND destinationScreen NOT IN ('', 'didOpenApp', 'didLeaveApp')
               AND LOWER(originatingScreen) NOT LIKE '%retro%'
         """
 

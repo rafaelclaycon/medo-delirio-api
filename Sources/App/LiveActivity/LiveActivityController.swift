@@ -20,6 +20,7 @@ struct LiveActivityController {
     static let maxJourneyEvents = 40
     /// Someone who comes back after this long is on a new journey.
     static let journeyGap: TimeInterval = 30 * 60
+    private static let openingWindow: TimeInterval = 2
 
     /// How far back the feed goes when the app is quiet.
     private static let feedWindow: TimeInterval = 24 * 60 * 60
@@ -43,7 +44,7 @@ struct LiveActivityController {
             from: now.addingTimeInterval(-Self.feedWindow), to: latest, maxRows: Self.maxRowsRead, on: sqlite
         )
         let events = candidates
-            .filter { $0.event.kind != .openedApp }
+            .filter { $0.event.kind != .openedApp && $0.event.kind != .leftApp }
             .prefix(Self.maxEvents)
             .map { LiveActivityResponse.Event($0, now: now) }
 
@@ -108,7 +109,7 @@ extension LiveActivityController {
         )
 
         let journeys = Dictionary(grouping: events, by: \.installId)
-            .map { installId, events in (installId: installId, visit: Self.latestVisit(events)) }
+            .map { installId, events in (installId: installId, visit: Self.latestVisit(Self.openingsFirst(events))) }
             .sorted { $0.visit[0].date > $1.visit[0].date }
             .prefix(Self.maxJourneys)
             .map { installId, visit in
@@ -118,6 +119,21 @@ extension LiveActivityController {
                 )
             }
         return LiveJourneysResponse(journeys: Array(journeys), generatedAt: now.iso8601withFractionalSeconds)
+    }
+
+    /// The app reports the first screen moments before the opening itself, so an opening goes
+    /// before what happened right before it, but never before the person left the last time.
+    /// `events` are newest first, and so is the answer.
+    private static func openingsFirst(_ events: [LiveEvent]) -> [LiveEvent] {
+        let exits = events.filter { $0.event.kind == .leftApp }.map(\.date)
+
+        func position(_ event: LiveEvent) -> Date {
+            guard event.event.kind == .openedApp else { return event.date }
+            let earliest = event.date.addingTimeInterval(-openingWindow)
+            guard let lastExit = exits.first(where: { $0 < event.date }), lastExit >= earliest else { return earliest }
+            return lastExit.addingTimeInterval(0.001)
+        }
+        return events.sorted { position($0) > position($1) }
     }
 
     /// `events` are one person's, newest first, and at least one. So is the answer.

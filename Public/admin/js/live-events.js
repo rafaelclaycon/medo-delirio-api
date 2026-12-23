@@ -1,6 +1,7 @@
 // What each event of the live section looks like, for the feed and the journeys.
 
 const SCREENS = {
+    sounds: 'as Vírgulas',
     episodes: 'os Episódios', reactions: 'as Reações', trends: 'as Tendências',
     personalTrends: 'as próprias tendências', you: 'a aba Você', songs: 'as Músicas',
     favorites: 'os Favoritos', folders: 'as Pastas', authors: 'os Autores',
@@ -13,7 +14,9 @@ const sounds = (count) => (count === '1' ? '1 som' : `${count ?? 'vários'} sons
 /** Per kind: an emoji, a color, what comes after "Alguém", and the name it's about. */
 export const KINDS = {
     viewedScreen: ['👀', 's1', (s) => `abriu ${SCREENS[s] ?? 'uma tela'}`],
+    viewedEpisode: ['📻', 's7', () => 'abriu o episódio', (s) => s],
     playedEpisode: ['🎧', 's7', () => 'deu play no episódio', (s) => s],
+    finishedEpisode: ['✅', 's7', () => 'ouviu até o fim o episódio', (s) => s],
     bookmarkedEpisode: ['🔖', 's7', () => 'marcou um momento de um episódio'],
     sharedEpisode: ['📤', 's3', () => 'compartilhou um episódio'],
     tappedChapter: ['📑', 's7', () => 'pulou para o capítulo', (s) => s],
@@ -22,6 +25,8 @@ export const KINDS = {
     viewedReaction: ['🎭', 's5', () => 'abriu a reação', (s) => s],
     pinnedReaction: ['📌', 's5', () => 'fixou a reação', (s) => s],
     sharedReaction: ['📤', 's3', () => 'compartilhou uma reação'],
+    viewedAuthor: ['👤', 's1', () => 'abriu os sons de', (s) => s],
+    viewedFolder: ['📂', 's4', () => 'abriu uma pasta'],
     playedSound: ['📢', 's2', () => 'tocou', (s) => s],
     playedSong: ['🎵', 's2', () => 'tocou a música', (s) => s],
     sharedSound: ['📤', 's3', () => 'compartilhou', (s) => s],
@@ -37,6 +42,7 @@ export const KINDS = {
     sharedMonthlyStats: ['📊', 's3', () => 'compartilhou os números do mês'],
     openedNotification: ['🔔', 's1', () => 'abriu uma notificação'],
     openedApp: ['🚪', 's1', () => 'entrou no app'],
+    leftApp: ['👋', 's1', () => 'saiu do app'],
     searched: ['🔍', 's1', () => 'buscou', (s) => `“${s}”`],
     searchedWithoutResults: ['🤷', 's2', () => 'buscou e não achou', (s) => `“${s}”`],
     startedElectionActivity: ['🗳️', 's1', () => 'começou a acompanhar a apuração'],

@@ -53,7 +53,13 @@ struct VersionAndNavigationAnalyticsTests {
             try await metric("didPlayRandomSound_mno", at: daysAgo(1), on: app)
             try await metric("didPlayRandomSound_pqr", at: daysAgo(1), on: app)
             for i in 0..<7 { try await metric("pinnedReaction_\(i)", at: daysAgo(1), on: app) }
-            // Left out: Retro screens, empty destinations and old metrics.
+            for i in 0..<9 { try await metric("didViewAuthor(\(i))", at: daysAgo(1), on: app) }
+            try await metric("didViewAuthorsTab", at: daysAgo(1), on: app)
+            for i in 0..<8 { try await metric("didViewEpisode(\(i))", at: daysAgo(1), on: app) }
+            for i in 0..<10 { try await metric("didFinishEpisode(\(i))", at: daysAgo(1), on: app) }
+            // Left out: opening and leaving, Retro screens, empty destinations and old metrics.
+            try await metric("didOpenApp", at: daysAgo(1), on: app)
+            try await metric("didLeaveApp", at: daysAgo(1), on: app)
             try await metric("soundsTab", from: "Retro2025Story", at: daysAgo(1), on: app)
             try await metric("soundsTab", from: "showRETRO", at: daysAgo(1), on: app)
             try await metric("", at: daysAgo(1), on: app)
@@ -65,14 +71,18 @@ struct VersionAndNavigationAnalyticsTests {
                 #expect(Set(json.keys) == ["top_screens", "total_views"])
                 let response = try res.content.decode(NavigationAnalyticsResponse.self)
                 #expect(response.top_screens.map { "\($0.id) \($0.screen_name) \($0.view_count)" } == [
+                    "didFinishEpisode didFinishEpisode 10",
+                    "didViewSpecificAuthor didViewSpecificAuthor 9",
+                    "didViewSpecificEpisode didViewSpecificEpisode 8",
                     "pinnedReaction pinnedReaction 7",
                     "didPlayRandomSound didPlayRandomSound 6",
                     "soundsTab soundsTab 5",
                     "didViewSpecificReaction didViewSpecificReaction 4",
                     "didViewReactionsTab didViewReactionsTab 3",
-                    "didAddManySoundsToFavorites didAddManySoundsToFavorites 2"
+                    "didAddManySoundsToFavorites didAddManySoundsToFavorites 2",
+                    "didViewAuthorsTab didViewAuthorsTab 1"
                 ])
-                #expect(response.total_views == 27)
+                #expect(response.total_views == 55)
             }
         }
     }
