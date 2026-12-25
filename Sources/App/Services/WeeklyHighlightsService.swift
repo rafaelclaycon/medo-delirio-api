@@ -1,6 +1,5 @@
 import Vapor
 import Fluent
-import APNS
 import SQLiteNIO
 
 struct WeeklyHighlightsSendResult: Content {
@@ -103,10 +102,8 @@ struct WeeklyHighlightsService {
         }
 
         let notification = TypedNotification(
-            aps: .init(alert: .init(
-                title: "Top da Semana 🏆",
-                body: "\"\(topName)\" foi o mais compartilhado. Veja o top 3."
-            )),
+            title: "Top da Semana 🏆",
+            body: "\"\(topName)\" foi o mais compartilhado. Veja o top 3.",
             type: "weekly_top_sounds"
         )
 
@@ -149,10 +146,8 @@ struct WeeklyHighlightsService {
         }
 
         let notification = TypedNotification(
-            aps: .init(alert: .init(
-                title: "Reação da Semana 🎭",
-                body: "\"\(topName)\" foi a reação mais usada. Veja o top 3."
-            )),
+            title: "Reação da Semana 🎭",
+            body: "\"\(topName)\" foi a reação mais usada. Veja o top 3.",
             type: "weekly_top_reactions"
         )
 
@@ -193,7 +188,7 @@ struct WeeklyHighlightsService {
             for device in devices {
                 guard let token = device.pushToken, !token.isEmpty else { continue }
                 do {
-                    try await app.apns.send(notification, to: token).get()
+                    try await app.sendAlertPush(notification, to: token)
                     sentCount += 1
                     sentDeviceIds.append(device.installId)
                 } catch {

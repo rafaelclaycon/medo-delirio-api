@@ -16,6 +16,26 @@ extension Application {
             timeout: TimeAmount.seconds(5)
         )
     }
+
+    func sendAlertPush(_ notification: TypedNotification, to token: String) async throws {
+        let push = Push(
+            aps: .init(alert: .init(title: notification.title, body: notification.body)),
+            type: notification.type
+        )
+        try await apns.send(push, to: token).get()
+    }
+
+    /// Silent: no alert, sound or badge. "content-available": 1 with priority 5 is what
+    /// makes APNs treat it as a background wake-up instead of a notification.
+    func sendContentUpdatePush(to token: String) async throws {
+        let push = Push(aps: .init(hasContentAvailable: true), type: "content_update")
+        try await apns.send(push, pushType: .background, to: token, priority: 5).get()
+    }
+}
+
+private struct Push: APNSwiftNotification {
+    let aps: APNSwiftPayload
+    let type: String?
 }
 
 enum PushTokenErrors {

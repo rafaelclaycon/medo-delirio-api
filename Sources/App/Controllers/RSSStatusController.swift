@@ -1,5 +1,4 @@
 import Vapor
-import APNS
 
 struct RSSStatusController {
 
@@ -64,7 +63,8 @@ struct RSSStatusController {
         }
 
         let notification = TypedNotification(
-            aps: .init(alert: .init(title: "Novo Episódio", body: "\"Episódio de teste\" já disponível.")),
+            title: "Novo Episódio",
+            body: "\"Episódio de teste\" já disponível.",
             type: "new_episode"
         )
 
@@ -77,7 +77,7 @@ struct RSSStatusController {
                 continue
             }
             do {
-                try await req.application.apns.send(notification, to: token).get()
+                try await req.application.sendAlertPush(notification, to: token)
                 sentCount += 1
                 sentDeviceIds.append(device.installId)
             } catch {

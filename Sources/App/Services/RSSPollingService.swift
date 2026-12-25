@@ -1,5 +1,4 @@
 import Vapor
-import APNS
 import FeedKit
 
 struct RSSPollingService {
@@ -251,7 +250,8 @@ struct RSSPollingService {
             }
 
             let notification = TypedNotification(
-                aps: .init(alert: .init(title: "Novo Episódio", body: "\"\(title)\" já disponível.")),
+                title: "Novo Episódio",
+                body: "\"\(title)\" já disponível.",
                 type: "new_episode"
             )
 
@@ -262,7 +262,7 @@ struct RSSPollingService {
                     continue
                 }
                 do {
-                    try await app.apns.send(notification, to: token).get()
+                    try await app.sendAlertPush(notification, to: token)
                     sentCount += 1
                     sentDeviceIds.append(device.installId)
                 } catch {

@@ -1,6 +1,5 @@
 import Vapor
 import Fluent
-import APNS
 
 /// Pushes written by hand in MedoHelper. Sending returns right away and the broadcast
 /// carries on in the background; MedoHelper polls its status to draw the progress.
@@ -42,11 +41,12 @@ struct PushBroadcastController {
         }
         req.logger.info("Push broadcast \(status.id): sending to \(targets.count) devices")
 
+        let notification = TypedNotification(title: title, body: body, type: nil)
         let runner = PushBroadcastRunner(
             store: store,
             pauseBetweenDevices: Self.pauseBetweenDevices,
             send: { token in
-                try await app.apns.send(.init(title: title, body: body), to: token).get()
+                try await app.sendAlertPush(notification, to: token)
             },
             removeDevice: { installId in
                 try? await PushDevice.query(on: app.db)
