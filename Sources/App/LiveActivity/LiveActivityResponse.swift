@@ -44,6 +44,8 @@ struct LiveJourneysResponse: Content {
     struct Journey: Content {
         /// The same person has the same one until the server restarts. See `alias(for:)`.
         let id: String
+        /// Like "iPhone 15 Pro". `nil` if the app never said.
+        let deviceModel: String?
         /// Oldest first, and never empty.
         let events: [LiveActivityResponse.Event]
     }

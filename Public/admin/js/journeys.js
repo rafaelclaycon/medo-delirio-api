@@ -56,12 +56,17 @@ function lane(journey, face) {
     const walker = h('li', { class: 'journey-walker', 'aria-hidden': 'true' }, face[0]);
     const track = h('div', { class: 'journey-track', tabindex: '0', role: 'group', 'aria-label': `O que ${face[1]} fez` }, chain);
     const summary = h('p', { class: 'note' });
+    const device = h('p', { class: 'note' });
     const el = h('li', { class: 'journey' },
         h('header', { class: 'journey-head' }, h('strong', null, face[1]), summary),
         track,
+        device,
     );
 
     let events = journey.events;
+    const showDevice = (model) => {
+        device.textContent = model ?? 'Aparelho desconhecido';
+    };
     /** On screen: `{ step, el, count }`. */
     let shown = [];
     /** Steps waiting for their turn. */
@@ -173,6 +178,7 @@ function lane(journey, face) {
         follow(false);
     }
 
+    showDevice(journey.deviceModel);
     start(PLAYED_STEPS);
     tick();
 
@@ -184,6 +190,7 @@ function lane(journey, face) {
             return events.at(-1).date;
         },
         update(next) {
+            showDevice(next.deviceModel);
             const known = new Set(events.map((event) => event.id));
             const fresh = next.events.filter((event) => !known.has(event.id));
             if (fresh.length === 0) return;
@@ -240,6 +247,7 @@ export function journeysView() {
         const offset = Date.parse(data.generatedAt) - Date.now();
         const journeys = data.journeys.map((journey) => ({
             id: journey.id,
+            deviceModel: journey.deviceModel,
             // A newer server can send kinds this page doesn't know yet.
             events: journey.events
                 .filter((event) => KINDS[event.kind])

@@ -108,17 +108,36 @@ extension LiveActivityController {
             on: sqlite
         )
 
-        let journeys = Dictionary(grouping: events, by: \.installId)
+        let visits = Dictionary(grouping: events, by: \.installId)
             .map { installId, events in (installId: installId, visit: Self.latestVisit(Self.openingsFirst(events))) }
             .sorted { $0.visit[0].date > $1.visit[0].date }
             .prefix(Self.maxJourneys)
-            .map { installId, visit in
-                LiveJourneysResponse.Journey(
-                    id: LiveJourneysResponse.alias(for: installId),
-                    events: visit.prefix(Self.maxJourneyEvents).reversed().map { .init($0, now: now) }
-                )
-            }
-        return LiveJourneysResponse(journeys: Array(journeys), generatedAt: now.iso8601withFractionalSeconds)
+        let deviceModels = try await Self.deviceModels(of: visits.map(\.installId), on: sqlite)
+        let journeys = visits.map { installId, visit in
+            LiveJourneysResponse.Journey(
+                id: LiveJourneysResponse.alias(for: installId),
+                deviceModel: deviceModels[installId],
+                events: visit.prefix(Self.maxJourneyEvents).reversed().map { .init($0, now: now) }
+            )
+        }
+        return LiveJourneysResponse(journeys: journeys, generatedAt: now.iso8601withFractionalSeconds)
+    }
+
+    /// By install ID. From the latest signal, because an install can move to a new phone.
+    private static func deviceModels(of installIds: [String], on sqlite: any SQLiteDatabase) async throws -> [String: String] {
+        guard !installIds.isEmpty else { return [:] }
+        // With MAX, SQLite takes `modelName` from the row that has the latest date.
+        let rows = try await sqlite.query("""
+            SELECT installId, modelName, MAX(dateTime)
+            FROM StillAliveSignal
+            WHERE installId IN (\(installIds.map { _ in "?" }.joined(separator: ",")))
+              AND modelName != ''
+            GROUP BY installId
+            """, installIds.map { .text($0) })
+        return rows.reduce(into: [:]) { models, row in
+            guard let installId = row.column("installId")?.string else { return }
+            models[installId] = row.column("modelName")?.string
+        }
     }
 
     /// The app reports the first screen moments before the opening itself, so an opening goes

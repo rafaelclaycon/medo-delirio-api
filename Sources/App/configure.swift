@@ -74,6 +74,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreateSearchTermCount())
     app.migrations.add(CreateSearchLog())
     app.migrations.add(AddIsUsageDataEnabledToStillAliveSignal())
+    app.migrations.add(AddStillAliveSignalInstallIdIndex())
 
     try await app.autoMigrate()
 
