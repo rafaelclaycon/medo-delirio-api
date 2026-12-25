@@ -170,6 +170,7 @@ None of these change behaviour. Do them when convenient.
   - **No version change:** `Package.resolved` is unchanged, still 4.13.5, the version APNSwift was already pulling in.
   - **What it protects against:** an APNS or APNSwift upgrade that stops depending on jwt-kit. Without the declaration, the build would fail with "no such module JWTKit" in the middle of that upgrade; with it, jwt-kit stays and the upgrade goes through.
   - **`@preconcurrency` stays** on the import in `ReleaseConfigs`, because `JWKIdentifier` isn't `Sendable` in jwt-kit 4.
+  - **Undone on Dec 25:** the move to apns 5 removed jwt-kit. APNSwift 7 comes with its own token signer, which `APNsBroadcastClient` now uses too.
 - ✅ **`RouteCollection` (Nov 6).** All 23 controllers register their own routes in `boot(routes:)`, in a `// MARK: - Routes` extension at the end of each file, and `routes.swift` is now just the list of `app.register(collection:)` calls.
   - **Inline closures:** the three closures that lived in `routes.swift` became named handlers. The app site association went to `ShareController`; `send-push-notification` and `test-weekly-highlights-push` went to `NotificationsController`.
   - **Proof nothing moved:** `RoutesTests` pins all 145 routes with their response types, and it passes unchanged before and after.

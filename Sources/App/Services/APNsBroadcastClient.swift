@@ -1,7 +1,9 @@
-import JWTKit
+import APNSCore
+import Crypto
 import Vapor
 
-/// Live Activity broadcast pushes and channel management, which APNSwift 4 doesn't cover.
+/// Live Activity broadcast pushes and channel management. APNSwift can do both since
+/// version 7, but without a time limit on the requests.
 /// Plain HTTP/2 requests (AsyncHTTPClient negotiates it through ALPN) signed with the same
 /// `.p8` key as the regular pushes.
 ///
@@ -100,7 +102,7 @@ struct APNsBroadcastClient {
 
     private func authorizedHeaders() async throws -> HTTPHeaders {
         var headers = HTTPHeaders()
-        headers.add(name: .authorization, value: "bearer \(try await APNsProviderToken.shared.current())")
+        headers.add(name: .authorization, value: try await APNsProviderToken.authorization)
         headers.add(name: .contentType, value: "application/json")
         return headers
     }
@@ -116,33 +118,22 @@ struct APNsBroadcastClient {
 }
 
 /// APNs rejects provider tokens older than an hour and throttles ones refreshed more often
-/// than every 20 minutes, so one token is reused for 50 minutes.
-actor APNsProviderToken {
+/// than every 20 minutes. The manager reuses each one for 55 minutes.
+enum APNsProviderToken {
 
-    static let shared = APNsProviderToken()
-
-    private static let lifetime: TimeInterval = 50 * 60
-
-    private struct Payload: JWTPayload {
-        let iss: IssuerClaim
-        let iat: IssuedAtClaim
-
-        func verify(using signer: JWTSigner) throws { }
+    private static let manager = Result {
+        APNSAuthenticationTokenManager(
+            privateKey: try .init(pemRepresentation: ReleaseConfigs.Push.appleECP8PrivateKey),
+            teamIdentifier: ReleaseConfigs.Push.teamIdentifier,
+            keyIdentifier: ReleaseConfigs.Push.keyIdentifier,
+            clock: ContinuousClock()
+        )
     }
 
-    private var token: String?
-    private var issuedAt: Date?
-
-    func current(now: Date = .now) throws -> String {
-        if let token, let issuedAt, now.timeIntervalSince(issuedAt) < Self.lifetime {
-            return token
+    /// The whole header value, "bearer" included.
+    static var authorization: String {
+        get async throws {
+            try await manager.get().nextValidToken
         }
-        let signers = JWTSigners()
-        let keyId = ReleaseConfigs.Push.keyIdentifier
-        signers.use(.es256(key: try .private(pem: ReleaseConfigs.Push.appleECP8PrivateKey)), kid: keyId)
-        let token = try signers.sign(Payload(iss: .init(value: ReleaseConfigs.Push.teamIdentifier), iat: .init(value: now)), kid: keyId)
-        self.token = token
-        self.issuedAt = now
-        return token
     }
 }

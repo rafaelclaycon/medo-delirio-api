@@ -1,22 +1,22 @@
 {
-  "originHash" : "8bdc18025387202d3f18df4866a9d529ce4ea72ab785076e3ac68cff95251fa0",
+  "originHash" : "3fd0670056c3d85d7c3c5010afb1393c052892723d46b7a31e4ee4b9a5c6b2d5",
   "pins" : [
     {
       "identity" : "apns",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/vapor/apns",
       "state" : {
-        "revision" : "0eff8eee62001cff9ee21853a4357777ddc523b6",
-        "version" : "3.0.0"
+        "revision" : "931d55641392b8243bf888b97555144ab418f55d",
+        "version" : "5.1.0"
       }
     },
     {
       "identity" : "apnswift",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/swift-server-community/APNSwift.git",
+      "location" : "https://github.com/kylebrowning/APNSwift.git",
       "state" : {
-        "revision" : "f9d50c860386d138b51e991010875ed494b53bad",
-        "version" : "4.0.1"
+        "revision" : "0be1b9d83c104d157cb3da5306cbf2dd360be482",
+        "version" : "7.1.0"
       }
     },
     {
@@ -80,15 +80,6 @@
       "state" : {
         "revision" : "e227d94dc3fe7099a096ac2ca28cad1f69bd8d5b",
         "version" : "4.9.0"
-      }
-    },
-    {
-      "identity" : "jwt-kit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/vapor/jwt-kit.git",
-      "state" : {
-        "revision" : "13e7513b3ba0afa13967daf77af2fb4ad087306c",
-        "version" : "4.13.5"
       }
     },
     {
@@ -177,8 +168,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-certificates.git",
       "state" : {
-        "revision" : "ac5e08be49ab662815859ef1029b757fa857ae2c",
-        "version" : "1.21.2"
+        "revision" : "a102c24bf341dccda049ee9123036bd6331c30c4",
+        "version" : "1.23.1"
       }
     },
     {
@@ -204,8 +195,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-crypto.git",
       "state" : {
-        "revision" : "95ba0316a9b733e92bb6b071255ff46263bbe7dc",
-        "version" : "3.15.1"
+        "revision" : "da9d28d69ebe3894b18376c8f2395c2f37b8448f",
+        "version" : "4.5.2"
       }
     },
     {

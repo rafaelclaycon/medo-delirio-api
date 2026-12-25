@@ -6,7 +6,6 @@
 //
 
 import Foundation
-@preconcurrency import JWTKit
 import Vapor
 
 struct ReleaseConfigs {
@@ -39,7 +38,7 @@ struct ReleaseConfigs {
             let raw = required("APNS_PRIVATE_KEY")
             return raw.replacingOccurrences(of: "\\n", with: "\n")
         }()
-        static let keyIdentifier: JWKIdentifier = .init(string: required("APNS_KEY_IDENTIFIER"))
+        static let keyIdentifier = required("APNS_KEY_IDENTIFIER")
         static let teamIdentifier = required("APNS_TEAM_IDENTIFIER")
         static let topic = required("APNS_TOPIC")
 

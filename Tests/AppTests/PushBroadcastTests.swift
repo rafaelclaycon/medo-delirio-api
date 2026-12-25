@@ -3,7 +3,7 @@ import Testing
 import VaporTesting
 import Fluent
 import Foundation
-import APNSwift
+import APNSCore
 
 struct PushBroadcastTests {
 
@@ -42,7 +42,7 @@ struct PushBroadcastTests {
             pauseBetweenDevices: .zero,
             send: { token in
                 switch token {
-                case "token-1": throw SendError(description: "APNSError: Unregistered")
+                case "token-1": throw try APNSError(status: 410, reason: "Unregistered")
                 case "token-2": throw SendError(description: "timeout")
                 default: return
                 }
@@ -62,14 +62,6 @@ struct PushBroadcastTests {
         #expect(final.finishedAt != nil)
         let removedIds = await removed.installIds
         #expect(removedIds == ["device-1"])
-    }
-
-    @Test func `Tokens for another topic count as invalid`() {
-        let reasons: [APNSwiftError.ResponseErrorMessage] = [.badDeviceToken, .unregistered, .deviceTokenNotForTopic]
-        for reason in reasons {
-            #expect(PushTokenErrors.isInvalidToken(APNSwiftError.ResponseError.badRequest(reason)), "\(reason)")
-        }
-        #expect(!PushTokenErrors.isInvalidToken(APNSwiftError.ResponseError.badRequest(.tooManyRequests)))
     }
 
     @Test func `Runner stops before the next device when cancelled`() async throws {

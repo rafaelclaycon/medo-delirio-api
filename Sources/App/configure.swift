@@ -109,7 +109,7 @@ public func configure(_ app: Application) async throws {
     
     if app.environment != .testing {
         app.lifecycle.use(SearchLogCleanupLifecycle())
-        try app.configurePush()
+        try await app.configurePush()
         app.databases.middleware.use(UpdateEventPushMiddleware(app: app), on: .sqlite)
     }
 }

@@ -1,4 +1,5 @@
 @testable import App
+import Crypto
 import VaporTesting
 import Foundation
 
@@ -9,6 +10,7 @@ import Foundation
 enum TestEnvironment {
     static let testPassword = "test-password"
     static let appleAppID = "TEAMID.com.example.medo"
+    static let pushTopic = "com.example.medo"
 
     static func configurePasswords() {
         _ = passwordsConfigured
@@ -32,6 +34,12 @@ enum TestEnvironment {
         // Empty means the web login is off. Set here so a developer's own `.env`, which
         // Vapor loads without replacing what's already set, can't turn it on in tests.
         setenv("ADMIN_WEB_PASSWORD", "", 1)
+        // A throwaway key, on one line like in `.env`. Replaces a developer's real one.
+        let pushKey = P256.Signing.PrivateKey().pemRepresentation.replacingOccurrences(of: "\n", with: "\\n")
+        setenv("APNS_PRIVATE_KEY", pushKey, 1)
+        setenv("APNS_KEY_IDENTIFIER", "TESTKEY123", 1)
+        setenv("APNS_TEAM_IDENTIFIER", "TESTTEAM12", 1)
+        setenv("APNS_TOPIC", pushTopic, 1)
     }()
 }
 
