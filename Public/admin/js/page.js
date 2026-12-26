@@ -4,7 +4,7 @@
 import { add, h, put } from './dom.js';
 import * as fmt from './format.js';
 
-/** MedoHelper refreshes its screens every 10 minutes too. */
+/** MedoHelper refreshes its screens every 10 minutes too. A hidden tab waits until it's back. */
 export const REFRESH_EVERY = 10 * 60 * 1000;
 
 /** One request shared by every card that shows part of its answer. */
@@ -139,10 +139,28 @@ export function screen(title, sources, sections, ...headExtras) {
     }
 
     const updated = h('span', { class: 'note' });
+    /** Only screens that call `start()` refresh on their own. */
+    let started = false;
+    let timer;
+    let loadedAt = 0;
+
     function reloadAll() {
+        clearTimeout(timer);
+        if (started) timer = setTimeout(refreshIfDue, REFRESH_EVERY);
+        loadedAt = Date.now();
         for (const from of sources) from.reset();
         for (const item of sections) item.reload();
         updated.textContent = `Atualizado às ${fmt.time(new Date())}`;
+    }
+
+    /** Runs when the time is up and when the tab shows or hides. */
+    function refreshIfDue() {
+        // Nobody is looking: `visibilitychange` checks again.
+        if (document.hidden) return;
+        const wait = loadedAt + REFRESH_EVERY - Date.now();
+        clearTimeout(timer);
+        if (wait > 0) timer = setTimeout(refreshIfDue, wait);
+        else reloadAll();
     }
 
     const head = h('header', { class: 'page-head' },
@@ -152,16 +170,18 @@ export function screen(title, sources, sections, ...headExtras) {
         h('button', { type: 'button', class: 'button', onClick: reloadAll }, 'Atualizar'),
     );
 
-    let timer;
     return {
         head,
         reload,
         start() {
+            started = true;
             reloadAll();
-            timer = setInterval(reloadAll, REFRESH_EVERY);
+            document.addEventListener('visibilitychange', refreshIfDue);
         },
         stop() {
-            clearInterval(timer);
+            started = false;
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange', refreshIfDue);
         },
     };
 }

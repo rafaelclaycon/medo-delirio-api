@@ -344,13 +344,20 @@ struct StatisticsController {
             return dates.map { DailyActiveUsersResponse(date: $0, activeUsers: 0) }
         }
 
+        // One query for all the days. One per day would read the whole table 30 times,
+        // because an index on `dateTime` can't help with `date(dateTime)`.
         let query = """
-            SELECT COUNT(DISTINCT installId) as activeUsersCount
+            SELECT date(dateTime) AS day, COUNT(DISTINCT installId) AS activeUsersCount
             FROM StillAliveSignal
-            WHERE date(dateTime) = date(?)
+            WHERE dateTime >= ?
+            GROUP BY day
         """
-        return try await Self.dailyCounts(on: sqlite, dates: dates, query: query, column: "activeUsersCount")
-            .map { DailyActiveUsersResponse(date: $0.date, activeUsers: $0.count) }
+        var counts: [String: Int] = [:]
+        for row in try await sqlite.query(query, [.text(dates.first ?? "")]) {
+            guard let day = row.column("day")?.string else { continue }
+            counts[day] = row.column("activeUsersCount")?.integer
+        }
+        return dates.map { DailyActiveUsersResponse(date: $0, activeUsers: counts[$0] ?? 0) }
     }
 
     /// The last 30 days as UTC `yyyy-MM-dd` strings, oldest first and ending today.

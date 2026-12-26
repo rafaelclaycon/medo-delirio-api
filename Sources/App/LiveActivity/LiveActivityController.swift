@@ -21,6 +21,9 @@ struct LiveActivityController {
     /// Someone who comes back after this long is on a new journey.
     static let journeyGap: TimeInterval = 30 * 60
     private static let openingWindow: TimeInterval = 2
+    /// How far back to look for someone's device. The app sends a signal a day, so whoever
+    /// is on a journey has a recent one.
+    static let deviceWindow: TimeInterval = 30 * 24 * 60 * 60
 
     /// How far back the feed goes when the app is quiet.
     private static let feedWindow: TimeInterval = 24 * 60 * 60
@@ -112,7 +115,9 @@ extension LiveActivityController {
             .map { installId, events in (installId: installId, visit: Self.latestVisit(Self.openingsFirst(events))) }
             .sorted { $0.visit[0].date > $1.visit[0].date }
             .prefix(Self.maxJourneys)
-        let deviceModels = try await Self.deviceModels(of: visits.map(\.installId), on: sqlite)
+        let deviceModels = try await Self.deviceModels(
+            of: visits.map(\.installId), since: now.addingTimeInterval(-Self.deviceWindow), on: sqlite
+        )
         let journeys = visits.map { installId, visit in
             LiveJourneysResponse.Journey(
                 id: LiveJourneysResponse.alias(for: installId),
@@ -124,16 +129,19 @@ extension LiveActivityController {
     }
 
     /// By install ID. From the latest signal, because an install can move to a new phone.
-    private static func deviceModels(of installIds: [String], on sqlite: any SQLiteDatabase) async throws -> [String: String] {
+    private static func deviceModels(
+        of installIds: [String], since start: Date, on sqlite: any SQLiteDatabase
+    ) async throws -> [String: String] {
         guard !installIds.isEmpty else { return [:] }
         // With MAX, SQLite takes `modelName` from the row that has the latest date.
         let rows = try await sqlite.query("""
             SELECT installId, modelName, MAX(dateTime)
             FROM StillAliveSignal
-            WHERE installId IN (\(installIds.map { _ in "?" }.joined(separator: ",")))
+            WHERE dateTime >= ?
+              AND installId IN (\(installIds.map { _ in "?" }.joined(separator: ",")))
               AND modelName != ''
             GROUP BY installId
-            """, installIds.map { .text($0) })
+            """, [.text(start.iso8601withFractionalSeconds)] + installIds.map { .text($0) })
         return rows.reduce(into: [:]) { models, row in
             guard let installId = row.column("installId")?.string else { return }
             models[installId] = row.column("modelName")?.string

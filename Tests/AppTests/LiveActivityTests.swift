@@ -337,19 +337,22 @@ struct LiveActivityTests {
 
     @Test func `A journey says which device it's on now`() async throws {
         try await withTestApp { app in
-            for (installId, model, day) in [
-                ("moved", "iPhone 15 Pro", "2026-10-02"), ("moved", "iPhone 11", "2026-10-01"), ("moved", "", "2026-10-03"),
-                ("someone else", "iPhone 13", "2026-10-04"),
+            for (installId, model, daysAgo) in [
+                ("moved", "iPhone 15 Pro", 2.0), ("moved", "iPhone 11", 3), ("moved", "", 1),
+                ("someone else", "iPhone 13", 0), ("long gone", "iPhone 8", 31),
             ] {
                 try await StillAliveSignal(
                     installId: installId, modelName: model, systemName: "iOS", systemVersion: "26.0", isiOSAppOnMac: false,
-                    appVersion: "14.1", currentTimeZone: "GMT-3", dateTime: "\(day)T10:00:00.000Z"
+                    appVersion: "14.1", currentTimeZone: "GMT-3",
+                    dateTime: Date().addingTimeInterval(-daysAgo * 24 * 60 * 60).iso8601withFractionalSeconds
                 ).create(on: app.db)
             }
             try await metric("didViewYouTab", by: "moved", secondsAgo: 5, on: app)
             try await metric("didViewYouTab", by: "unknown", secondsAgo: 10, on: app)
 
-            #expect(try await journeys(on: app).map(\.deviceModel) == ["iPhone 15 Pro", nil])
+            try await metric("didViewYouTab", by: "long gone", secondsAgo: 15, on: app)
+
+            #expect(try await journeys(on: app).map(\.deviceModel) == ["iPhone 15 Pro", nil, nil])
         }
     }
 

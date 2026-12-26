@@ -2,6 +2,7 @@
 import Testing
 import VaporTesting
 import Fluent
+import SQLiteNIO
 import Foundation
 
 struct ActiveUsersStatsTests {
@@ -81,6 +82,35 @@ struct ActiveUsersStatsTests {
                 #expect(counts.dropLast().last == 1)
                 #expect(counts.reduce(0, +) == 3)
             }
+        }
+    }
+
+    @Test func `Daily active users starts at midnight UTC of the first day`() async throws {
+        try await withTestApp { app in
+            let firstDay = Date().addingTimeInterval(-29 * 24 * 60 * 60).iso8601withFractionalSeconds.prefix(10)
+            let dayBefore = Date().addingTimeInterval(-30 * 24 * 60 * 60).iso8601withFractionalSeconds.prefix(10)
+            try await signal("first moment", at: "\(firstDay)T00:00:00.000Z", on: app)
+            try await signal("last moment", at: "\(firstDay)T23:59:59.999Z", on: app)
+            try await signal("too early", at: "\(dayBefore)T23:59:59.999Z", on: app)
+
+            try await app.testing().test(.GET, "api/v3/active-users-daily-last-30-days", headers: .admin) { res async throws in
+                let days = try res.content.decode([DailyActiveUsersResponse].self)
+                #expect(days.first?.date == String(firstDay))
+                #expect(days.map(\.activeUsers) == [2] + Array(repeating: 0, count: 29))
+            }
+        }
+    }
+
+    /// An index on `installId` makes SQLite read every signal since 2022, in the slowest
+    /// order, to count distinct installs. That took the web admin down once.
+    @Test func `Counting recent installs reads only recent signals`() async throws {
+        try await withTestApp { app in
+            let sqlite = try #require(app.db as? any SQLiteDatabase)
+            let plan = try await sqlite.query("""
+                EXPLAIN QUERY PLAN
+                SELECT COUNT(DISTINCT installId) FROM StillAliveSignal WHERE dateTime >= '2026-10-01'
+                """).compactMap { $0.column("detail")?.string }
+            #expect(plan.contains { $0.contains("SEARCH") && $0.contains("idx_StillAliveSignal_dateTime") }, "\(plan)")
         }
     }
 
