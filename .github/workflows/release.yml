@@ -48,12 +48,19 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # Runs the binary on a plain Ubuntu 22.04 with no Swift installed, the way the
-  # server will run it.
+  # Runs the binary on a plain Ubuntu with no Swift installed, the way the server will
+  # run it: 22.04, which production has today, and 24.04, which it will move to.
+  # Nothing is published unless it passes on both.
   smoke-test:
+    name: smoke-test (Ubuntu ${{ matrix.ubuntu }})
     needs: build
+    strategy:
+      # Let the other one finish, to see whether a failure is only on one of them.
+      fail-fast: false
+      matrix:
+        ubuntu: ["22.04", "24.04"]
     runs-on: ubuntu-latest
-    container: ubuntu:22.04
+    container: ubuntu:${{ matrix.ubuntu }}
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v8

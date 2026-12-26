@@ -253,7 +253,7 @@ Commits: `e44d408` (the workflows and the deploy script), `0b25eb2` (the script 
 - **Releases** (`.github/workflows/release.yml`), when a `v*` tag is pushed:
   1. The tests run.
   2. `swift build -c release --static-swift-stdlib --product Run` builds the binary with the Swift runtime and Foundation inside it, so the server needs no Swift toolchain to run it.
-  3. A smoke test unpacks it on a plain `ubuntu:22.04` with no Swift installed, checks that `ldd` finds every library, and boots it with `routes --env testing`. That environment uses an in-memory database and skips push setup, so it needs no `.env` or keys.
+  3. A smoke test unpacks it on a plain `ubuntu:22.04`, and since the end of December 2026 on `ubuntu:24.04` too, with no Swift installed, checks that `ldd` finds every library, and boots it with `routes --env testing`. That environment uses an in-memory database and skips push setup, so it needs no `.env` or keys.
   4. A second smoke test crashes the app on purpose and fails the release unless a backtrace comes out (see *Crash backtraces* below).
   5. It's published as a GitHub Release: `medo-delirio-api-<tag>-linux-x86_64.tar.gz`, holding `Run` and `swift-backtrace-static`, and its `.sha256`.
 

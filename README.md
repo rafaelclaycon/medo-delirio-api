@@ -81,7 +81,7 @@ GitHub Actions runs the tests on every push to `main` and on pull requests. Rele
 git tag v2026.12.01 && git push origin v2026.12.01
 ```
 
-The Release workflow runs the tests, builds the server binary for Ubuntu 22.04, crashes it on purpose to check that it prints a backtrace, and publishes it as a GitHub Release. Follow it in the Actions tab, or with `gh run watch`. If any step fails, nothing is published, and GitHub emails you (on by default, under Actions in your notification settings).
+The Release workflow runs the tests, builds the server binary for Ubuntu 22.04, tries it on 22.04 and 24.04, where it also crashes it on purpose to check that it prints a backtrace, and publishes it as a GitHub Release. Follow it in the Actions tab, or with `gh run watch`. If any step fails, nothing is published, and GitHub emails you (on by default, under Actions in your notification settings).
 
 Never move or reuse a tag. The workflow can't publish a release whose name already exists, and servers that already downloaded that tag keep their copy.
 
