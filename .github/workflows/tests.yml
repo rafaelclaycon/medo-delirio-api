@@ -19,7 +19,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # Same Ubuntu as the Linode (22.04), so the tests run on the platform the API runs on.
-    container: swift:6.3-jammy
+    container: swift:6.4-jammy
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -27,8 +27,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .build
-          key: tests-swift6.3-jammy-${{ hashFiles('Package.resolved') }}
-          restore-keys: tests-swift6.3-jammy-
+          key: tests-swift6.4-jammy-${{ hashFiles('Package.resolved') }}
+          restore-keys: tests-swift6.4-jammy-
 
       - name: Run the tests
         run: swift test

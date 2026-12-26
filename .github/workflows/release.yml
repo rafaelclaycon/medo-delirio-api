@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     # The binary links the server's system C library (glibc), so it has to be built
     # on the Linode's Ubuntu (22.04) or an older one.
-    container: swift:6.3-jammy
+    container: swift:6.4-jammy
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7

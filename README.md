@@ -27,7 +27,7 @@ Delivers Top 10 Most Shared Content rankings to the app (all-time and date-speci
 
 ## How to run this project
 
-You'll need Swift 6.2 or later: Xcode 26 or later on a Mac, or the Swift toolchain on Linux. The tests use Swift 6.2's raw identifiers for their names, and the server runs Swift 6.3.
+You'll need Swift 6.2 or later: Xcode 26 or later on a Mac, or the Swift toolchain on Linux. The tests use Swift 6.2's raw identifiers for their names, and releases are built with Swift 6.4.
 
 **To run the tests**, no setup is needed. They use an in-memory database and set their own passwords:
 

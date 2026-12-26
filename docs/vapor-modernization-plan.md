@@ -248,7 +248,7 @@ Commits: `e44d408` (the workflows and the deploy script), `0b25eb2` (the script 
 
 ### What runs where
 
-- **Tests** (`.github/workflows/tests.yml`): `swift test` on every push to `main`, on pull requests, and before every release. It runs in the `swift:6.3-jammy` container, the Linode's Ubuntu, and caches `.build`. The first run, Nov 28, took 7 min 26 s and was also the first time the tests ran on Linux. They all passed.
+- **Tests** (`.github/workflows/tests.yml`): `swift test` on every push to `main`, on pull requests, and before every release. It runs in the `swift:6.4-jammy` container, the Linode's Ubuntu, and caches `.build`. The first run, Nov 28, took 7 min 26 s and was also the first time the tests ran on Linux. They all passed.
 - **Releases** (`.github/workflows/release.yml`), when a `v*` tag is pushed:
   1. The tests run.
   2. `swift build -c release --static-swift-stdlib --product Run` builds the binary with the Swift runtime and Foundation inside it, so the server needs no Swift toolchain to run it.
@@ -294,7 +294,7 @@ Any older tag works, and is downloaded again if it was pruned. `./scripts/deploy
 
 ### Things to know
 
-- **The build image must match the server's Ubuntu, or be older.** The binary still links the system C library (glibc) dynamically. The Linode is Ubuntu 22.04, hence `swift:6.3-jammy`. If the Linode moves to 24.04, the image can move to `noble` then, not before.
+- **The build image must match the server's Ubuntu, or be older.** The binary still links the system C library (glibc) dynamically. The Linode is Ubuntu 22.04, hence `swift:6.4-jammy`. If the Linode moves to 24.04, the image can move to `noble` then, not before.
 - **Libraries the server must have:** `libcurl4` and `libxml2`, for FeedKit's FoundationNetworking and FoundationXML. They stay dynamic. The server has them because the Swift toolchain needs them too, and `deploy.sh` stops before installing if any library is missing.
 - **Crash backtraces.** On Linux, Swift prints a stack trace on a crash with a separate helper program, `swift-backtrace`. The runtime looks for it relative to where the runtime itself lives:
   - **Server-built binaries** load the runtime from the toolchain, so they find the toolchain's helper.
