@@ -35,9 +35,12 @@ final class PodcastFeedParser: NSObject, XMLParserDelegate {
         let parser = XMLParser(data: data)
         parser.delegate = reader
 
-        // Junk after the closing tag is an error too, but by then we have the whole feed.
-        guard parser.parse() || reader.finishedRoot else {
-            let reason = parser.parserError.map { "\($0)" } ?? "unknown XML error"
+        // The closing tag decides, not parse()'s result. On Linux, parse() returns true for a
+        // feed that was cut off, and junk after the closing tag makes it return false even
+        // though we have the whole feed.
+        _ = parser.parse()
+        guard reader.finishedRoot else {
+            let reason = parser.parserError.map { "\($0)" } ?? "the feed ends before its closing tag"
             throw ParsingError(description: "line \(parser.lineNumber): \(reason)")
         }
         return reader.items
@@ -76,8 +79,9 @@ final class PodcastFeedParser: NSObject, XMLParserDelegate {
         namespaceURI: String?,
         qualifiedName qName: String?
     ) {
-        path.removeLast()
-        finishedRoot = path.isEmpty
+        // On Linux the parser carries on after an error, so don't count on tags being balanced.
+        guard path.popLast() != nil else { return }
+        if path.isEmpty { finishedRoot = true }
 
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         text = ""
