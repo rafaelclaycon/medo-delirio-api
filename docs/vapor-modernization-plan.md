@@ -109,6 +109,7 @@ To roll back only the toolchain requirement, reverting `3a40188` is enough. The 
 
 - **RSS fetch:** `checkForNewEpisode()` is `async`. It downloads the feed with `app.client` (30 s timeout) and parses it with `FeedParser(data:)` on `app.threadPool`. The parse takes ~0.1 s on a Mac and longer on the Nanode, and with 1 CPU the concurrency pool has a single thread, so blocking work stays off it.
 - **Parse output:** `parseFeed` maps FeedKit items into a `Sendable` `FeedEpisode` struct, so FeedKit types don't spread into the sync code.
+  - **Later (Dec 26):** FeedKit is gone. `PodcastFeedParser` reads the four fields we use with Foundation's `XMLParser`. FeedKit 10 rejects the whole feed when any field in it is malformed, which would have stopped new-episode notifications. Both gave the same 917 episodes for that day's feed.
 - **Polls run one after another:** processing the episode and syncing episodes happen in order inside the poll. The next 20-minute wait starts only after a poll finishes. This also closes a latent double-send: before, if sending new-episode pushes (0.5 s per device) took longer than 20 minutes, the next poll could see the old GUID still in the database and notify everyone again.
 - **Lifecycles:** `RSSPollingLifecycle` and `WeeklyHighlightsLifecycle` follow the `ElectionPollingLifecycle` pattern: one stored `Task`, cancelled in `shutdown`. The `DispatchQueue` and `scheduleRepeatedTask` usage is gone.
 - **Weekly highlights:** the next Friday 18:00 BRT is recomputed before every wait, and the "next run in …" line is logged each time. The 60-second minimum wait stays, and the existing once-per-day guard in `sendWeeklyHighlights` still prevents duplicate sends.
@@ -295,7 +296,7 @@ Any older tag works, and is downloaded again if it was pruned. `./scripts/deploy
 ### Things to know
 
 - **The build image must match the server's Ubuntu, or be older.** The binary still links the system C library (glibc) dynamically. The Linode is Ubuntu 22.04, hence `swift:6.4-jammy`. If the Linode moves to 24.04, the image can move to `noble` then, not before.
-- **Libraries the server must have:** `libcurl4` and `libxml2`, for FeedKit's FoundationNetworking and FoundationXML. They stay dynamic. The server has them because the Swift toolchain needs them too, and `deploy.sh` stops before installing if any library is missing.
+- **Libraries the server must have:** `libxml2`, for the FoundationXML that `PodcastFeedParser` uses, and `libcurl4`, if a package uses FoundationNetworking. They stay dynamic. The server has them because the Swift toolchain needs them too, and `deploy.sh` stops before installing if any library is missing.
 - **Crash backtraces.** On Linux, Swift prints a stack trace on a crash with a separate helper program, `swift-backtrace`. The runtime looks for it relative to where the runtime itself lives:
   - **Server-built binaries** load the runtime from the toolchain, so they find the toolchain's helper.
   - **Release binaries** carry the runtime inside `Run`, so the runtime looks next to `Run`, in `libexec/swift/linux/` and `bin/`. With nothing there, it turns backtracing off silently: a crash still logs the `Fatal error: …` line with its file and line, but no stack. That was the case for `v2026.11.28` and `v2026.11.28.2`.

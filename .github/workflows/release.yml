@@ -67,8 +67,8 @@ jobs:
           sha256sum -c ./*.sha256
           tar -xzf ./*.tar.gz
 
-      # FeedKit uses FoundationNetworking (libcurl) and FoundationXML (libxml2),
-      # which stay dynamic. The server has both already.
+      # PodcastFeedParser uses FoundationXML (libxml2), which stays dynamic, and so would
+      # FoundationNetworking (libcurl) if a package uses it. The server has both already.
       - name: Install the system libraries the server has
         run: apt-get update -qq && apt-get install -y -qq libcurl4 libxml2 tzdata ca-certificates curl
 

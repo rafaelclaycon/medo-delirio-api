@@ -1,5 +1,4 @@
 import Vapor
-import FeedKit
 
 struct RSSPollingService {
 
@@ -28,7 +27,7 @@ struct RSSPollingService {
     }
 
     enum FeedError: Error, CustomStringConvertible {
-        case parse(ParserError)
+        case parse(PodcastFeedParser.ParsingError)
         case noItems
         case tooFewItems(Int)
         case missingLatestGUID
@@ -85,30 +84,29 @@ struct RSSPollingService {
     }
 
     static func parseFeed(_ data: Data) throws(FeedError) -> FeedSnapshot {
-        let feed: Feed
-        switch FeedParser(data: data).parse() {
-        case .success(let parsed):
-            feed = parsed
-        case .failure(let error):
+        let items: [PodcastFeedParser.Item]
+        do {
+            items = try PodcastFeedParser.items(in: data)
+        } catch {
             throw .parse(error)
         }
 
-        guard let items = feed.rssFeed?.items else {
+        guard !items.isEmpty else {
             throw .noItems
         }
         guard items.count >= minimumFeedItemCount else {
             throw .tooFewItems(items.count)
         }
-        guard items.first?.guid?.value != nil else {
+        guard items.first?.guid != nil else {
             throw .missingLatestGUID
         }
 
         let episodes = items.compactMap { item -> FeedEpisode? in
-            guard let guid = item.guid?.value else { return nil }
+            guard let guid = item.guid else { return nil }
             return FeedEpisode(
                 guid: guid,
                 title: item.title ?? "Unknown",
-                imageURL: item.iTunes?.iTunesImage?.attributes?.href,
+                imageURL: item.imageURL,
                 pubDate: item.pubDate
             )
         }

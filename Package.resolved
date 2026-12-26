@@ -1,5 +1,5 @@
 {
-  "originHash" : "3fd0670056c3d85d7c3c5010afb1393c052892723d46b7a31e4ee4b9a5c6b2d5",
+  "originHash" : "2e9cb46979f4c1d0db142d7c71cee8c653f4df9f2b0ce531f715f81fba810bdd",
   "pins" : [
     {
       "identity" : "apns",
@@ -44,15 +44,6 @@
       "state" : {
         "revision" : "04ebb8ff6424fc01f2c3b665a7e84a83226bfb76",
         "version" : "4.16.2"
-      }
-    },
-    {
-      "identity" : "feedkit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/nmdias/FeedKit.git",
-      "state" : {
-        "revision" : "68493a33d862c33c9a9f67ec729b3b7df1b20ade",
-        "version" : "9.1.2"
       }
     },
     {
