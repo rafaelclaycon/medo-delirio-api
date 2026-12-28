@@ -67,9 +67,21 @@ To point MedoHelper at it, launch MedoHelper with the `-USE_LOCAL_SERVER` argume
 
 Its login is off until `ADMIN_WEB_PASSWORD` is set in `.env`. Make it long and random: it counts as every other admin password. Locally, open `http://127.0.0.1:8080/admin`.
 
-## Curious about how this runs?
+## Curious about how this runs? 🐧
 
-This is an API built for the [Medo e Delírio iOS app](https://github.com/rafaelclaycon/MedoDelirioBrasilia) written in 100% Swift that relies on the [Vapor framework](https://vapor.codes) to work. It runs on a Linux VM (Ubuntu to be specific) that costs me just 5 Dollars a month and serves an average of 5,000 unique monthly users, sync system and all. I think that's pretty neat.
+On Linux! People tend to think of Swift as a language for Apple devices, but it has run on Linux since Apple open-sourced it in 2015. That's what makes this API possible, and cheap: I get to write the server in the same language as the [app](https://github.com/rafaelclaycon/MedoDelirioBrasilia), and run it on a free operating system, on the smallest machine I could rent.
+
+That machine is a Nanode, Linode's cheapest plan. It costs me just 5 dollars a month and serves an average of 5,000 unique monthly users, sync system and all. I think that's pretty neat.
+
+Behind the scenes:
+
+- **The machine:** 1 CPU core, 1 GB of memory and 25 GB of disk.
+- **The system:** Ubuntu 22.04. systemd keeps the API running and nginx sits in front of it, handling HTTPS.
+- **The server:** 100% Swift, on the [Vapor framework](https://vapor.codes).
+- **The database:** SQLite, so it's a single file and there's no database server to pay for or look after.
+- **The builds:** GitHub Actions compiles each release on Linux, with the Swift runtime inside the binary. The Nanode only downloads it, which leaves its one core free for the API.
+
+So thank you, Linus Torvalds and everyone who works on Linux, and everyone who works on Swift for Linux. 💚
 
 ## Releasing
 
