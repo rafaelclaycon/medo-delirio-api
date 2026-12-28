@@ -133,14 +133,14 @@ struct PlayLogController {
 extension PlayLogController {
 
     func getSoundPlayCountStatsAllTimeHandlerV4(req: Request) async throws -> [TopPlayedItem] {
-        try await topPlayed(.sound, from: nil, through: nil, on: req)
+        try await Self.topPlayed(.sound, from: nil, through: nil, on: req.db)
     }
 
     func getSoundPlayCountStatsFromHandlerV4(req: Request) async throws -> [TopPlayedItem] {
         guard let date = req.parameters.get("date") else {
             throw Abort(.badRequest, reason: "Missing date parameter.")
         }
-        return try await topPlayed(.sound, from: date, through: nil, on: req)
+        return try await Self.topPlayed(.sound, from: date, through: nil, on: req.db)
     }
 
     func getSoundPlayCountStatsFromToHandlerV4(req: Request) async throws -> [TopPlayedItem] {
@@ -150,18 +150,18 @@ extension PlayLogController {
         else {
             throw Abort(.badRequest, reason: "Missing date parameters.")
         }
-        return try await topPlayed(.sound, from: firstDate, through: secondDate, on: req)
+        return try await Self.topPlayed(.sound, from: firstDate, through: secondDate, on: req.db)
     }
 
     func getSongPlayCountStatsAllTimeHandlerV4(req: Request) async throws -> [TopPlayedItem] {
-        try await topPlayed(.song, from: nil, through: nil, on: req)
+        try await Self.topPlayed(.song, from: nil, through: nil, on: req.db)
     }
 
     func getSongPlayCountStatsFromHandlerV4(req: Request) async throws -> [TopPlayedItem] {
         guard let date = req.parameters.get("date") else {
             throw Abort(.badRequest, reason: "Missing date parameter.")
         }
-        return try await topPlayed(.song, from: date, through: nil, on: req)
+        return try await Self.topPlayed(.song, from: date, through: nil, on: req.db)
     }
 
     func getSongPlayCountStatsFromToHandlerV4(req: Request) async throws -> [TopPlayedItem] {
@@ -171,21 +171,21 @@ extension PlayLogController {
         else {
             throw Abort(.badRequest, reason: "Missing date parameters.")
         }
-        return try await topPlayed(.song, from: firstDate, through: secondDate, on: req)
+        return try await Self.topPlayed(.song, from: firstDate, through: secondDate, on: req.db)
     }
 
     /// The top 10 of one content type, by plays and then by how many installs played it.
     ///
     /// `through` includes the whole of its last day: `2026-12-31` keeps plays from that
     /// afternoon, which a plain `BETWEEN` against the full timestamps would drop. Hidden
-    /// content is left out, since the app can't open it.
-    private func topPlayed(
+    /// content is left out, since the app can't open it. The weekly highlights push uses it too.
+    static func topPlayed(
         _ contentType: ContentType,
         from firstDate: String?,
         through lastDate: String?,
-        on req: Request
+        on db: any Database
     ) async throws -> [TopPlayedItem] {
-        guard let sqlite = req.db as? SQLiteDatabase else {
+        guard let sqlite = db as? SQLiteDatabase else {
             return []
         }
 

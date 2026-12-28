@@ -39,7 +39,7 @@ extension Application {
             expiration: .none,
             priority: .immediately,
             topic: ReleaseConfigs.Push.topic,
-            payload: PushPayload(type: notification.type)
+            payload: PushPayload(type: notification.type, metric: notification.metric)
         )
         let client = await apns.client
         try await PushTimeout.run(within: timeout) {
@@ -66,6 +66,7 @@ extension Application {
 /// What goes in a push next to `aps`.
 private struct PushPayload: Encodable {
     let type: String?
+    var metric: String? = nil
 }
 
 /// APNSwift waits for an answer forever and has no setting for it. Pushes go out one at a

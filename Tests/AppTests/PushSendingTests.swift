@@ -60,6 +60,19 @@ struct PushSendingTests {
         }
     }
 
+    @Test func `Alert push carries the ranking to open`() async throws {
+        try await withPushServer { app, server in
+            try await app.sendAlertPush(.init(title: "a", body: "b", type: "weekly_top_sounds", metric: "plays"), to: Self.token)
+
+            let sent = try #require(server.getSentNotifications().first)
+            #expect(try json(sent.payload) == [
+                "aps": ["alert": ["title": "a", "body": "b"]],
+                "type": "weekly_top_sounds",
+                "metric": "plays"
+            ])
+        }
+    }
+
     @Test func `Content update push is silent`() async throws {
         try await withPushServer { app, server in
             try await app.sendContentUpdatePush(to: Self.token)

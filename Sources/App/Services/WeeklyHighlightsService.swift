@@ -39,48 +39,97 @@ struct WeeklyHighlightsService {
         }
 
         let weekOfYear = Calendar.current.component(.weekOfYear, from: Date())
-        let isSoundsWeek = weekOfYear % 2 == 0
-
-        app.logger.info("Weekly highlights: week \(weekOfYear) → sending \(isSoundsWeek ? "sounds" : "reactions")")
 
         do {
-            let result: WeeklyHighlightsSendResult?
-            if isSoundsWeek {
-                result = try await sendTopSoundsNotification(weekNumber: weekOfYear)
-            } else {
-                result = try await sendTopReactionsNotification(weekNumber: weekOfYear)
-            }
-            if let result {
-                await persistLog(result, db: db)
-            }
-            return result
+            guard let highlight = try await nextHighlight() else { return nil }
+            app.logger.info("Weekly highlights: week \(weekOfYear) → sending \(highlight.logType)")
+            return await send(highlight, weekNumber: weekOfYear)
         } catch {
             app.logger.error("Weekly highlights: error - \(error)")
             return nil
         }
     }
 
-    /// Records a row for this send so `/weekly-highlights-stats` can report how
-    /// many highlights went out each week. Best-effort: a logging failure must
-    /// not fail the broadcast that already happened.
-    private func persistLog(_ result: WeeklyHighlightsSendResult, db: Database) async {
+    /// What goes out next: sounds and reactions take turns, going by the last one sent.
+    /// Week numbers can't decide it, because a year can end and start on an odd one.
+    /// If the one whose turn it is has nothing to feature, the other goes instead.
+    func nextHighlight() async throws -> WeeklyHighlight? {
+        let lastSend = try await WeeklyHighlightLog.query(on: app.db)
+            .sort(\.$dateTime, .descending)
+            .first()
+
+        if let lastSend, lastSend.notificationType.hasPrefix(WeeklyHighlight.soundsType) {
+            if let reaction = try await topReactionHighlight() { return reaction }
+            return try await topSoundHighlight()
+        }
+        if let sound = try await topSoundHighlight() { return sound }
+        return try await topReactionHighlight()
+    }
+
+    /// Logs the send before the broadcast, which takes over an hour. If the server restarts
+    /// in the middle, next week still knows what this one was.
+    private func send(_ highlight: WeeklyHighlight, weekNumber: Int) async -> WeeklyHighlightsSendResult {
+        let log = WeeklyHighlightLog(
+            weekNumber: weekNumber,
+            notificationType: highlight.logType,
+            topContentName: highlight.contentName,
+            sentCount: 0,
+            dateTime: Date().iso8601withFractionalSeconds
+        )
+        await save(log)
+
+        let result = await broadcast(notification: highlight.notification)
+
+        log.sentCount = result.sentCount
+        log.dateTime = Date().iso8601withFractionalSeconds
+        await save(log)
+
+        return WeeklyHighlightsSendResult(
+            notificationType: highlight.logType,
+            topContentName: highlight.contentName,
+            weekNumber: weekNumber,
+            sentCount: result.sentCount,
+            deviceIds: result.deviceIds,
+            errors: result.errors
+        )
+    }
+
+    /// Best-effort: a logging failure must not stop the broadcast.
+    private func save(_ log: WeeklyHighlightLog) async {
         do {
-            try await WeeklyHighlightLog(
-                weekNumber: result.weekNumber,
-                notificationType: result.notificationType,
-                topContentName: result.topContentName,
-                sentCount: result.sentCount,
-                dateTime: Date().iso8601withFractionalSeconds
-            ).save(on: db)
+            try await log.save(on: app.db)
         } catch {
             app.logger.error("Weekly highlights: failed to persist send log - \(error)")
         }
     }
 
-    private func sendTopSoundsNotification(weekNumber: Int) async throws -> WeeklyHighlightsSendResult? {
+    private func topSoundHighlight() async throws -> WeeklyHighlight? {
+        let recentNames = try await WeeklyHighlightLog.query(on: app.db)
+            .filter(\.$notificationType =~ WeeklyHighlight.soundsType)
+            .sort(\.$dateTime, .descending)
+            .limit(WeeklySoundPick.sendsWithoutRepeating)
+            .all()
+            .map(\.topContentName)
+
+        // The day alone, like the app's "last week" ranking, so both count the same plays.
+        let weekAgo = String(Date().addingTimeInterval(-7 * 24 * 3600).iso8601withFractionalSeconds.prefix(10))
+        let played = try await PlayLogController.topPlayed(.sound, from: weekAgo, through: nil, on: app.db)
+
+        guard let pick = WeeklySoundPick(
+            played: played.map(\.contentName),
+            shared: try await topSharedSoundNames(),
+            recentlyFeatured: recentNames
+        ) else {
+            app.logger.warning("Weekly highlights: no sound to feature from the past 7 days")
+            return nil
+        }
+        return WeeklyHighlight(pick)
+    }
+
+    private func topSharedSoundNames() async throws -> [String] {
         guard let sqlite = app.db as? SQLiteDatabase else {
             app.logger.error("Weekly highlights: database is not SQLite")
-            return nil
+            return []
         }
 
         let query = """
@@ -91,35 +140,13 @@ struct WeeklyHighlightsService {
               AND s.dateTime > datetime('now', '-7 days')
             GROUP BY s.contentId
             ORDER BY totalShareCount DESC
-            LIMIT 3
+            LIMIT 10
         """
 
-        let rows = try await sqlite.query(query).get()
-
-        guard let topName = rows.first?.column("contentName")?.string else {
-            app.logger.warning("Weekly highlights: no sound data for the past 7 days, skipping")
-            return nil
-        }
-
-        let notification = TypedNotification(
-            title: "Top da Semana 🏆",
-            body: "\"\(topName)\" foi o mais compartilhado. Veja o top 3.",
-            type: "weekly_top_sounds"
-        )
-
-        let result = await broadcast(notification: notification)
-
-        return WeeklyHighlightsSendResult(
-            notificationType: "weekly_top_sounds",
-            topContentName: topName,
-            weekNumber: weekNumber,
-            sentCount: result.sentCount,
-            deviceIds: result.deviceIds,
-            errors: result.errors
-        )
+        return try await sqlite.query(query).get().compactMap { $0.column("contentName")?.string }
     }
 
-    private func sendTopReactionsNotification(weekNumber: Int) async throws -> WeeklyHighlightsSendResult? {
+    private func topReactionHighlight() async throws -> WeeklyHighlight? {
         guard let sqlite = app.db as? SQLiteDatabase else {
             app.logger.error("Weekly highlights: database is not SQLite")
             return nil
@@ -141,26 +168,11 @@ struct WeeklyHighlightsService {
         let rows = try await sqlite.query(query).get()
 
         guard let topName = rows.first?.column("reaction")?.string else {
-            app.logger.warning("Weekly highlights: no reaction data for the past 7 days, skipping")
+            app.logger.warning("Weekly highlights: no reaction data for the past 7 days")
             return nil
         }
 
-        let notification = TypedNotification(
-            title: "Reação da Semana 🎭",
-            body: "\"\(topName)\" foi a reação mais usada. Veja o top 3.",
-            type: "weekly_top_reactions"
-        )
-
-        let result = await broadcast(notification: notification)
-
-        return WeeklyHighlightsSendResult(
-            notificationType: "weekly_top_reactions",
-            topContentName: topName,
-            weekNumber: weekNumber,
-            sentCount: result.sentCount,
-            deviceIds: result.deviceIds,
-            errors: result.errors
-        )
+        return WeeklyHighlight(topReaction: topName)
     }
 
     private func broadcast(notification: TypedNotification) async -> (sentCount: Int, deviceIds: [String], errors: [String]) {
