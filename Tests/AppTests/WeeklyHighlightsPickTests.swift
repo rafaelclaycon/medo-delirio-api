@@ -147,6 +147,8 @@ struct WeeklyHighlightsNextTests {
             let next = try await WeeklyHighlightsService(app: app).nextHighlight()
             #expect(next?.contentName == "deboche")
             #expect(next?.logType == "weekly_top_reactions")
+            // Reações has no ranking, so the text can't promise one.
+            #expect(next?.notification.body == "\"deboche\" foi a reação mais usada. Veja todas as reações.")
         }
     }
 

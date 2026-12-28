@@ -90,7 +90,7 @@ struct WeeklyHighlight {
         logType = "weekly_top_reactions"
         notification = TypedNotification(
             title: "Reação da Semana 🎭",
-            body: "\"\(name)\" foi a reação mais usada. Veja o top 3.",
+            body: "\"\(name)\" foi a reação mais usada. Veja todas as reações.",
             type: "weekly_top_reactions"
         )
     }
