@@ -118,7 +118,9 @@ struct PushSendingTests {
         #expect(!PushTokenErrors.isInvalidToken(PushTimeout.TimedOut()))
     }
 
-    @Test(.timeLimit(.minutes(1))) func `Gives up when APNs never answers`() async throws {
+    /// All the tests run at once, so on a slow CI machine this one takes minutes waiting its
+    /// turn. The limit is only there to catch a real hang.
+    @Test(.timeLimit(.minutes(5))) func `Gives up when APNs never answers`() async throws {
         // Accepts connections and says nothing.
         let silent = try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
             .bind(host: "127.0.0.1", port: 0).get()
