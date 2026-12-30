@@ -101,6 +101,7 @@ struct RoutesTests {
         "GET /api/v4/live-activity → LiveActivityResponse",
         "GET /api/v4/live-journeys → LiveJourneysResponse",
         "GET /api/v4/money-info → String",
+        "GET /api/v4/navigation-analytics → NavigationAnalyticsResponseV4",
         "GET /api/v4/popular-episodes-this-week → Array<TopEpisodeItem>",
         "GET /api/v4/promo-banner → String",
         "GET /api/v4/push-audience → PushAudience",
