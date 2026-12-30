@@ -809,6 +809,154 @@ struct StatisticsController {
         return NavigationAnalyticsResponse(top_screens: screens, total_views: totalViews)
     }
 
+    // MARK: Navigation analytics (v4)
+
+    /// Background/system signals that aren't user navigation. They go in their own group
+    /// so sync traffic (which can dwarf everything else) doesn't bury the real numbers.
+    private static let navigationSystemNames: Set<String> = [
+        "refresh_sync",
+        "push_sync",
+        "continuation_ended",
+        "sync_budget_exhausted",
+        "chapters_load_failed",
+        "episode_notifications_subscribe_failed",
+        "didFindBrokenAuthorPhoto",
+    ]
+
+    /// The web admin's navigation card. Splits destinations into screens, user events and
+    /// system signals, collapses every `name(<id>)` family into one row, and gives each row
+    /// a 30-day sparkline and the previous period's total. v3 stays as it is for MedoHelper.
+    func getNavigationAnalyticsHandlerV4(req: Request) async throws -> NavigationAnalyticsResponseV4 {
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
+            throw Abort(.forbidden)
+        }
+
+        let empty = NavigationAnalyticsResponseV4(
+            screens: [], events: [], system: [],
+            screen_total: 0, event_total: 0, system_total: 0,
+            reaction: nil, days: 30
+        )
+
+        guard let sqlite = req.db as? SQLiteDatabase else {
+            return empty
+        }
+
+        // The current 30-day window and the 30 days before it, as UTC yyyy-MM-dd strings.
+        let calendar = Calendar.current
+        let today = Date()
+        let dayFormatter = DateFormatter()
+        dayFormatter.dateFormat = "yyyy-MM-dd"
+        dayFormatter.timeZone = TimeZone(identifier: "UTC")
+        let allDays: [String] = (0..<60).reversed().compactMap { offset in
+            calendar.date(byAdding: .day, value: -offset, to: today).map { dayFormatter.string(from: $0) }
+        }
+        guard allDays.count == 60 else { return empty }
+        let currentDays = Array(allDays.suffix(30))
+        let previousDays = Set(allDays.prefix(30))
+        let currentIndex = Dictionary(uniqueKeysWithValues: currentDays.enumerated().map { ($0.element, $0.offset) })
+
+        // Collapse `name(<id>)` to `name` so one screen isn't spread across many ids.
+        let collapse = """
+            CASE WHEN instr(destinationScreen, '(') > 0
+                 THEN substr(destinationScreen, 1, instr(destinationScreen, '(') - 1)
+                 ELSE destinationScreen END
+            """
+        let query = """
+            SELECT \(collapse) AS screen_name, date(dateTime) AS day, COUNT(*) AS c
+            FROM UsageMetric
+            WHERE dateTime >= datetime('now', '-60 days')
+              AND destinationScreen IS NOT NULL
+              AND destinationScreen NOT IN ('', 'didOpenApp', 'didLeaveApp')
+              AND \(UsageMetric.withoutFalseLinkSharesSQL)
+              AND LOWER(originatingScreen) NOT LIKE '%retro%'
+            GROUP BY screen_name, day
+            """
+
+        struct Accumulator {
+            var daily = [Int](repeating: 0, count: 30)
+            var current = 0
+            var previous = 0
+        }
+        var byName: [String: Accumulator] = [:]
+        for row in try await sqlite.query(query) {
+            let name = Self.canonicalNavigationName(row.column("screen_name")?.string ?? "")
+            guard !name.isEmpty else { continue }
+            let day = row.column("day")?.string ?? ""
+            let count = row.column("c")?.integer ?? 0
+            var acc = byName[name] ?? Accumulator()
+            if let index = currentIndex[day] {
+                acc.daily[index] += count
+                acc.current += count
+            } else if previousDays.contains(day) {
+                acc.previous += count
+            }
+            byName[name] = acc
+        }
+
+        func item(_ name: String, _ acc: Accumulator) -> NavigationAnalyticsItemV4 {
+            NavigationAnalyticsItemV4(
+                id: name,
+                screen_name: name,
+                view_count: acc.current,
+                previous_count: acc.previous,
+                daily: acc.daily
+            )
+        }
+
+        // Views of one reaction category, summed, sit outside the ranking (as in v3).
+        let reactionName = "didViewSpecificReaction"
+
+        var screens: [NavigationAnalyticsItemV4] = []
+        var events: [NavigationAnalyticsItemV4] = []
+        var system: [NavigationAnalyticsItemV4] = []
+        var reactionItem: NavigationAnalyticsItemV4?
+        var screenTotal = 0, eventTotal = 0, systemTotal = 0
+
+        for (name, acc) in byName {
+            if name == reactionName {
+                if acc.current > 0 { reactionItem = item(name, acc) }
+                continue
+            }
+            if Self.navigationSystemNames.contains(name) {
+                systemTotal += acc.current
+                if acc.current > 0 { system.append(item(name, acc)) }
+            } else if name.hasPrefix("didView") || name.hasSuffix("View") || name.hasSuffix("Screen") {
+                screenTotal += acc.current
+                if acc.current > 0 { screens.append(item(name, acc)) }
+            } else {
+                eventTotal += acc.current
+                if acc.current > 0 { events.append(item(name, acc)) }
+            }
+        }
+
+        screens.sort { $0.view_count > $1.view_count }
+        events.sort { $0.view_count > $1.view_count }
+        system.sort { $0.view_count > $1.view_count }
+
+        return NavigationAnalyticsResponseV4(
+            screens: screens,
+            events: Array(events.prefix(20)),
+            system: Array(system.prefix(20)),
+            screen_total: screenTotal,
+            event_total: eventTotal,
+            system_total: systemTotal,
+            reaction: reactionItem,
+            days: 30
+        )
+    }
+
+    /// Folds the naming schemes different app versions used for the same screen into the
+    /// one token the web admin knows how to title.
+    private static func canonicalNavigationName(_ name: String) -> String {
+        switch name {
+        case "didViewReaction": return "didViewSpecificReaction"
+        case "didViewAuthor", "AuthorDetailView": return "didViewSpecificAuthor"
+        case "didViewEpisode", "EpisodeDetailView": return "didViewSpecificEpisode"
+        case "FolderDetailView": return "didViewFolder"
+        default: return name
+        }
+    }
+
     // MARK: - POST
 
     /// Stores one share. App versions that send shares as they happen include the share's
@@ -2501,6 +2649,7 @@ extension StatisticsController: RouteCollection {
         v3.get("all-ios-versions", use: getAllIOSVersionsHandlerV3)
         v3.get("ios-version-device-breakdown", ":majorVersion", use: getIOSVersionDeviceBreakdownHandlerV3)
         v3.get("navigation-analytics", use: getNavigationAnalyticsHandlerV3)
+        v4.get("navigation-analytics", use: getNavigationAnalyticsHandlerV4)
         v3.get("sessions-count-from", ":date", use: getSessionsCountFromHandlerV3)
 
         v4.get("weekly-highlights-stats", use: getWeeklyHighlightsStatsHandlerV4)

@@ -2,7 +2,7 @@
 // Left column: who uses the app and on what. Right column: how a release spreads.
 
 import { api } from './api.js';
-import { lineChart, multiLineChart, rankedBars, stackedColumnChart, MAX_SERIES, OTHER } from './charts.js';
+import { lineChart, multiLineChart, rankedBars, sparkline, stackedColumnChart, MAX_SERIES, OTHER } from './charts.js';
 import { add, h, put } from './dom.js';
 import * as fmt from './format.js';
 import { liveSection } from './live.js';
@@ -69,6 +69,55 @@ function screenTitle(screenName, reactionTitles = new Map()) {
         .replaceAll('  ', ' ')
         .trim();
     return name ? name[0].toUpperCase() + name.slice(1) : name;
+}
+
+/** Names for the collapsed families that `screenTitle` would leave looking like code. */
+const NAV_NAMES = {
+    didShareLink: 'Compartilhou link',
+    chapters_loaded: 'Capítulos carregados',
+    refresh_sync: 'Sync em segundo plano',
+    push_sync: 'Sync por push',
+    continuation_ended: 'Continuação encerrada',
+    sync_budget_exhausted: 'Orçamento de sync esgotado',
+    chapters_load_failed: 'Falha ao carregar capítulos',
+    episode_notifications_subscribe_failed: 'Falha ao assinar notificações',
+    didFindBrokenAuthorPhoto: 'Foto de autor quebrada',
+};
+
+function navTitle(screenName) {
+    return NAV_NAMES[screenName] ?? screenTitle(screenName);
+}
+
+/** A ▲/▼ pill comparing a row's count to the period before it. Null when there's no baseline. */
+function navDelta(current, previous) {
+    if (!previous) return null;
+    const change = (current - previous) / previous;
+    const title = `${fmt.int(current)} vs. ${fmt.int(previous)} no período anterior`;
+    if (Math.abs(change) < 0.005) {
+        return h('span', { class: 'nav-delta flat', title: `Estável — ${title}` }, '▪');
+    }
+    const up = change > 0;
+    return h('span', { class: `nav-delta ${up ? 'up' : 'down'}`, title },
+        `${up ? '▲' : '▼'} ${fmt.pct(Math.abs(change) * 100)}`);
+}
+
+/** One ranked group of the navigation card: each row with its sparkline and trend pill. */
+function navList(items, total, { slot = 's1', limit = 15 } = {}) {
+    const rows = items.slice(0, limit);
+    const peak = Math.max(1, ...rows.map((item) => item.view_count));
+    return h('ol', { class: 'ranked nav-list' },
+        rows.map((item) => h('li', null,
+            h('div', { class: 'ranked-row nav-row' },
+                h('span', { class: 'ranked-name' }, navTitle(item.screen_name), navDelta(item.view_count, item.previous_count)),
+                h('span', { class: 'nav-spark' }, sparkline(item.daily ?? [], { slot })),
+                h('span', { class: 'ranked-value' },
+                    h('strong', null, fmt.int(item.view_count)),
+                    ` (${fmt.pct(fmt.share(item.view_count, total))})`),
+                h('span', { class: 'ranked-track' },
+                    h('span', { class: `ranked-fill bg-${slot}`, vars: { '--share': `${(item.view_count / peak) * 100}%` } })),
+            ),
+        )),
+    );
 }
 
 /** Where a time zone abbreviation is, roughly. The same table as `TimezonePieChart`. */
@@ -159,14 +208,7 @@ export function overviewPage() {
         devices: source(() => api.get('v3/device-analytics')),
         watch: source(() => api.get('v4/watch-pairing-rate?activeDays=30')),
         optOut: source(() => api.get('v4/usage-data-opt-out?activeDays=30')),
-        navigation: source(async () => {
-            const [data, reactions] = await Promise.all([
-                api.get('v3/navigation-analytics'),
-                // Only for naming shared reactions: without it the card still shows their IDs.
-                api.get('v4/reactions').catch(() => []),
-            ]);
-            return { ...data, reactionTitles: new Map(reactions.map((reaction) => [reaction.id.toUpperCase(), reaction.title])) };
-        }),
+        navigation: source(() => api.get('v4/navigation-analytics')),
         distribution: source(() => api.get('v4/version-distribution')),
         hourly: source(() => api.get(`v4/version-signals-hourly/${rolloutDate}?utcOffsetMinutes=${utcOffsetOn(rolloutDate)}`)),
         trend: source(() => api.get('v4/version-adoption-daily/7')),
@@ -380,24 +422,37 @@ export function overviewPage() {
         }
     });
 
-    const navigation = section('Telas mais acessadas', sources.navigation, (data, body) => {
-        // Views of one reaction are a different kind of number, so they stay out of the
-        // ranking and of its total.
-        const reaction = data.top_screens.find((screen) => screen.screen_name === 'didViewSpecificReaction');
-        const screens = data.top_screens.filter((screen) => screen !== reaction);
-        const total = data.total_views - (reaction?.view_count ?? 0);
-        if (screens.length === 0) return add(body, empty('Sem dados.'));
-        add(body,
-            h('p', { class: 'note' }, `${fmt.int(total)} visualizações.`),
-            rankedBars(screens.slice(0, 15).map((screen) => ({
-                name: screenTitle(screen.screen_name, data.reactionTitles),
-                amount: screen.view_count,
-                value: fmt.int(screen.view_count),
-                detail: `(${fmt.pct(fmt.share(screen.view_count, total))})`,
-            }))),
-            reaction ? h('p', { class: 'note' },
-                `Fora da lista: ${screenTitle(reaction.screen_name)}, com ${fmt.int(reaction.view_count)} visualizações.`) : null,
-        );
+    const navigation = section('Telas e eventos', sources.navigation, (data, body) => {
+        const hasScreens = data.screens?.length > 0;
+        const hasEvents = data.events?.length > 0;
+        const hasSystem = data.system?.length > 0;
+        if (!hasScreens && !hasEvents) return add(body, empty('Sem dados.'));
+
+        add(body, h('p', { class: 'note' },
+            `Últimos ${data.days} dias. A linha e a seta comparam com os ${data.days} dias anteriores.`));
+
+        if (hasScreens) {
+            add(body,
+                h('h4', { class: 'nav-head' }, 'Telas'),
+                navList(data.screens, data.screen_total, { slot: 's1' }),
+                // Views of one reaction are a different kind of number (summed across every
+                // category), so they stay out of the ranking and its total, as in v3.
+                data.reaction ? h('p', { class: 'note' },
+                    `Fora da lista: ${navTitle(data.reaction.screen_name)}, com ${fmt.int(data.reaction.view_count)} visualizações.`) : null,
+            );
+        }
+        if (hasEvents) {
+            add(body,
+                h('h4', { class: 'nav-head' }, 'Eventos'),
+                navList(data.events, data.event_total, { slot: 's2' }),
+            );
+        }
+        if (hasSystem) {
+            add(body, h('details', { class: 'more nav-system' },
+                h('summary', null, `Sistema e sync (${fmt.int(data.system_total)} sinais)`),
+                navList(data.system, data.system_total, { slot: 's3' }),
+            ));
+        }
     });
 
     // Right column: release rollout

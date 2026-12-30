@@ -443,6 +443,25 @@ export function rankedBars(rows, { slot = 's1', numbered = false } = {}) {
     );
 }
 
+/**
+ * A tiny inline line for one row of a list: `values` oldest→newest, drawn to fill a fixed
+ * box. No axes, no tooltip — just the shape of the period. The box stretches to its CSS
+ * size, so a flat series still reads as flat.
+ */
+export function sparkline(values, { slot = 's1', width = 72, height = 22 } = {}) {
+    const max = Math.max(1, ...values);
+    const stepX = values.length > 1 ? width / (values.length - 1) : 0;
+    const y = (value) => height - 1.5 - (value / max) * (height - 3);
+    const points = values.map((value, i) => [i * stepX, y(value)]);
+    const line = path(points);
+    return s('svg', {
+        class: 'spark', viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none', 'aria-hidden': 'true',
+    },
+        s('path', { class: `spark-area fill-${slot}`, d: `${line}L${width},${height}L0,${height}Z` }),
+        s('path', { class: `spark-line stroke-${slot}`, d: line }),
+    );
+}
+
 // MARK: - Stacked bars
 
 /**

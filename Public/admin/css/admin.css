@@ -13,6 +13,8 @@
     --shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
     --action: #1b64be;
     --danger: #b3261e;
+    --up: #0a7d53;
+    --down: #b3261e;
 
     /* Chart colors, in this order. The order is what keeps neighbors apart for
        colorblind readers, so add to the end, never in the middle. */
@@ -39,6 +41,8 @@
         --shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
         --action: #338ced;
         --danger: #f2b8b5;
+        --up: #3fd39e;
+        --down: #f2928c;
 
         --s1: #338ced;
         --s2: #e76624;
@@ -364,6 +368,21 @@ button.ranked-row:hover { background: var(--page); }
 .ranked-track.stacked .ranked-fill:last-child { border-radius: 0 3px 3px 0; }
 .ranked-track.stacked .ranked-fill:only-child { border-radius: 3px; }
 .tag { font-size: 11px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--axis); border-radius: 999px; padding: 0 7px; cursor: help; }
+
+/* Navigation card: name (+ trend pill) | sparkline | value, with the bar across the bottom. */
+.nav-head { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 18px 0 6px; }
+.nav-list .nav-head:first-child { margin-top: 2px; }
+.nav-row { grid-template-columns: 1fr 72px auto; }
+.nav-spark { align-self: center; }
+.spark { display: block; width: 72px; height: 22px; }
+.spark-line { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.spark-area { stroke: none; opacity: 0.12; }
+.nav-delta { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: help; }
+.nav-delta.up { color: var(--up); }
+.nav-delta.down { color: var(--down); }
+.nav-delta.flat { color: var(--ink-2); }
+.nav-system { margin-top: 16px; }
+.nav-system .nav-list { margin-top: 8px; }
 
 /* The history of one version or model */
 
