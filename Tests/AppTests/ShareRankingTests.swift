@@ -164,19 +164,11 @@ struct ShareRankingTests {
         }
     }
 
-    @Test func `All sound share count stats V1 returns each sound share row`() async throws {
+    /// Removed in Dec 2026: no client called it.
+    @Test func `The list of every sound share is gone`() async throws {
         try await withSeededApp { app in
-            try await app.testing().test(.GET, "api/v1/all-sound-share-count-stats") { res async throws in
-                #expect(res.status == .ok)
-                let list = try #require(JSONSerialization.jsonObject(with: Data(res.body.readableBytesView)) as? [[String: Any]])
-                #expect(Set(list.compactMap { $0["contentId"] as? String }) == [self.soundA.uuidString, self.soundB.uuidString])
-                let json = try #require(list.first { $0["contentId"] as? String == self.soundB.uuidString })
-                #expect(Set(json.keys) == ["id", "installId", "contentId", "contentType", "shareCount", "dateTime"])
-                #expect(UUID(uuidString: json["id"] as? String ?? "") != nil)
-                #expect(json["installId"] as? String == "install-1")
-                #expect(json["contentType"] as? Int == 0)
-                #expect(json["shareCount"] as? Int == 5)
-                #expect(json["dateTime"] as? String == "2025-06-10T12:00:00.000Z")
+            try await app.testing().test(.GET, "api/v1/all-sound-share-count-stats") { res async in
+                #expect(res.status == .notFound)
             }
         }
     }

@@ -113,16 +113,27 @@ struct WeeklyHighlightsNextTests {
                     installId: "install", contentId: contentId, contentType: 0, shareCount: shares, dateTime: Self.daysAgo(1)
                 ).create(on: app.db)
             }
-            try await UsageMetric(
-                customInstallId: "install", originatingScreen: "ReactionsView", destinationScreen: "didViewReaction(deboche)",
-                systemName: "iOS", isiOSAppOnMac: false, appVersion: "14.1", dateTime: Self.daysAgo(1), currentTimeZone: "BRT"
-            ).create(on: app.db)
+            try await addReaction("deboche", on: app)
+            try await view("deboche", installId: "install", on: app)
             try await test(app)
         }
     }
 
     private static func daysAgo(_ days: Double) -> String {
         Date().addingTimeInterval(-days * 24 * 3600).iso8601withFractionalSeconds
+    }
+
+    private func addReaction(_ title: String, on app: Application) async throws {
+        try await Reaction(
+            title: title, position: 1, image: "", lastUpdate: "", attributionText: nil, attributionURL: nil
+        ).create(on: app.db)
+    }
+
+    private func view(_ reaction: String, installId: String, on app: Application) async throws {
+        try await UsageMetric(
+            customInstallId: installId, originatingScreen: "ReactionsView", destinationScreen: "didViewReaction(\(reaction))",
+            systemName: "iOS", isiOSAppOnMac: false, appVersion: "14.1", dateTime: Self.daysAgo(1), currentTimeZone: "BRT"
+        ).create(on: app.db)
     }
 
     private func log(_ type: String, _ name: String, daysAgo: Double, on app: Application) async throws {
@@ -152,6 +163,34 @@ struct WeeklyHighlightsNextTests {
         }
     }
 
+    @Test func `A reaction that doesn't exist is never featured`() async throws {
+        try await withSeededApp { app in
+            for index in 0..<5 {
+                try await view("removida", installId: "install-\(index)", on: app)
+            }
+            try await log("weekly_top_sounds", "Z", daysAgo: 7, on: app)
+            let service = WeeklyHighlightsService(app: app)
+            let next = try await service.nextHighlight()
+            #expect(next?.contentName == "deboche")
+
+            // With no existing reaction left, a sound goes instead.
+            try await Reaction.query(on: app.db).delete()
+            let withoutReactions = try await service.nextHighlight()
+            #expect(withoutReactions?.logType == "weekly_top_sounds_played")
+        }
+    }
+
+    @Test func `One install's repeated views count once`() async throws {
+        try await withSeededApp { app in
+            try await addReaction("copa (2026)", on: app)
+            for _ in 0..<5 { try await view("deboche", installId: "install", on: app) }
+            for index in 0..<2 { try await view("copa (2026)", installId: "install-\(index)", on: app) }
+            try await log("weekly_top_sounds", "Z", daysAgo: 7, on: app)
+            let next = try await WeeklyHighlightsService(app: app).nextHighlight()
+            #expect(next?.contentName == "copa (2026)")
+        }
+    }
+
     @Test func `Sounds follow reactions and skip the last three featured`() async throws {
         try await withSeededApp { app in
             // C is the fourth most recent sound, so it can come back. Reactions don't count.
@@ -174,10 +213,7 @@ struct WeeklyHighlightsNextTests {
             let withoutReactions = try await service.nextHighlight()
             #expect(withoutReactions?.contentName == "A")
 
-            try await UsageMetric(
-                customInstallId: "install", originatingScreen: "ReactionsView", destinationScreen: "didViewReaction(deboche)",
-                systemName: "iOS", isiOSAppOnMac: false, appVersion: "14.1", dateTime: Self.daysAgo(1), currentTimeZone: "BRT"
-            ).create(on: app.db)
+            try await view("deboche", installId: "install", on: app)
             try await log("weekly_top_reactions", "copa", daysAgo: 1, on: app)
             try await PlayLog.query(on: app.db).delete()
             try await ShareCountStat.query(on: app.db).delete()

@@ -161,6 +161,10 @@ struct WeeklyHighlightsService {
         return try await sqlite.query(query).get().compactMap { $0.column("contentName")?.string }
     }
 
+    /// The reaction the most installs viewed in the past week.
+    ///
+    /// Only reactions that still exist count, and the name comes from the `Reaction` table.
+    /// Each install counts once.
     private func topReactionHighlight() async throws -> WeeklyHighlight? {
         guard let sqlite = app.db as? SQLiteDatabase else {
             app.logger.error("Weekly highlights: database is not SQLite")
@@ -168,16 +172,16 @@ struct WeeklyHighlightsService {
         }
 
         let query = """
-            SELECT
-                replace(replace(destinationScreen, 'didViewReaction(', ''), ')', '') AS reaction,
-                count(*) AS reactionCount
-            FROM UsageMetric
-            WHERE destinationScreen LIKE 'didViewReaction%'
-              AND destinationScreen != 'didViewReactionsTab'
-              AND dateTime >= datetime('now', '-7 days')
-            GROUP BY reaction
-            ORDER BY reactionCount DESC
-            LIMIT 3
+            SELECT r.title AS reaction
+            FROM UsageMetric um
+            -- Strips only the wrapper, so titles with their own parentheses still match.
+            -- 'didViewReaction(' is 16 characters.
+            INNER JOIN Reaction r ON r.title = substr(um.destinationScreen, 17, length(um.destinationScreen) - 17)
+            WHERE um.destinationScreen LIKE 'didViewReaction(%)'
+              AND um.dateTime >= datetime('now', '-7 days')
+            GROUP BY r.id
+            ORDER BY count(DISTINCT um.customInstallId) DESC, count(*) DESC, r.title
+            LIMIT 1
         """
 
         let rows = try await sqlite.query(query).get()

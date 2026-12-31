@@ -39,8 +39,6 @@ struct RoutesTests {
         "DELETE /api/v4/follow-the-money/settings → HTTPResponseStatus",
         "DELETE /api/v4/retro-banner → HTTPResponseStatus",
         "GET /.well-known/apple-app-site-association → Response",
-        "GET /api/v1/all-client-device-info → Array<ClientDeviceInfo>",
-        "GET /api/v1/all-sound-share-count-stats → Array<ShareCountStat>",
         "GET /api/v1/display-ask-for-money-view → String",
         "GET /api/v1/status-check → String",
         "GET /api/v2/current-test-version → String",

@@ -81,32 +81,6 @@ struct StatisticsController {
 
     // MARK: - GET
 
-    func getAllClientDeviceInfoHandlerV1(req: Request) async throws -> [ClientDeviceInfo] {
-        try await ClientDeviceInfo.query(on: req.db).all()
-    }
-
-    func getAllSoundShareCountStatsHandlerV1(req: Request) async throws -> [ShareCountStat] {
-        guard let sqlite = req.db as? SQLiteDatabase else {
-            return []
-        }
-        let query = """
-            SELECT s.id, s.installId, s.contentId, s.contentType, s.shareCount, s.dateTime
-            FROM ShareCountStat s
-            INNER JOIN MedoContent c ON c.id = s.contentId
-            WHERE c.contentType = 0
-            """
-        return try await sqlite.query(query).map { row in
-            ShareCountStat(
-                id: UUID(uuidString: row.column("id")?.string ?? ""),
-                installId: row.column("installId")?.string ?? "",
-                contentId: row.column("contentId")?.string ?? "",
-                contentType: row.column("contentType")?.integer ?? 0,
-                shareCount: row.column("shareCount")?.integer ?? 0,
-                dateTime: row.column("dateTime")?.string ?? Date().iso8601withFractionalSeconds
-            )
-        }
-    }
-
     func getSoundShareCountStatsAllTimeHandlerV2(req: Request) async throws -> [ShareCountStat] {
         guard let sqlite = req.db as? SQLiteDatabase else {
             return []
@@ -2631,8 +2605,6 @@ extension StatisticsController: RouteCollection {
         let v3 = routes.grouped("api", "v3")
         let v4 = routes.grouped("api", "v4")
 
-        v1.get("all-client-device-info", use: getAllClientDeviceInfoHandlerV1)
-        v1.get("all-sound-share-count-stats", use: getAllSoundShareCountStatsHandlerV1)
         v2.get("sound-share-count-stats-all-time", use: getSoundShareCountStatsAllTimeHandlerV2)
         v2.get("sound-share-count-stats-from", ":date", use: getSoundShareCountStatsFromHandlerV2)
         v3.get("sound-share-count-stats-all-time", use: getSoundShareCountStatsAllTimeHandlerV3)

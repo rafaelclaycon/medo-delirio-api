@@ -100,6 +100,9 @@ struct WeeklyHighlightsSendTests {
         _ installIds: [String], _ test: (Application, APNSTestServer) async throws -> Void
     ) async throws {
         try await withPushTestApp { app, server in
+            try await Reaction(
+                title: "deboche", position: 1, image: "", lastUpdate: "", attributionText: nil, attributionURL: nil
+            ).create(on: app.db)
             try await UsageMetric(
                 customInstallId: "install", originatingScreen: "ReactionsView", destinationScreen: "didViewReaction(deboche)",
                 systemName: "iOS", isiOSAppOnMac: false, appVersion: "14.1",
