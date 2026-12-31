@@ -64,8 +64,12 @@ function lane(journey, face) {
     );
 
     let events = journey.events;
-    const showDevice = (model) => {
-        device.textContent = model ?? 'Aparelho desconhecido';
+    const showDevice = ({ deviceModel, appVersion, systemVersion }) => {
+        device.textContent = [
+            deviceModel ?? 'Aparelho desconhecido',
+            appVersion && `app ${appVersion}`,
+            systemVersion,
+        ].filter(Boolean).join(' · ');
     };
     /** On screen: `{ step, el, count }`. */
     let shown = [];
@@ -178,7 +182,7 @@ function lane(journey, face) {
         follow(false);
     }
 
-    showDevice(journey.deviceModel);
+    showDevice(journey);
     start(PLAYED_STEPS);
     tick();
 
@@ -190,7 +194,7 @@ function lane(journey, face) {
             return events.at(-1).date;
         },
         update(next) {
-            showDevice(next.deviceModel);
+            showDevice(next);
             const known = new Set(events.map((event) => event.id));
             const fresh = next.events.filter((event) => !known.has(event.id));
             if (fresh.length === 0) return;
@@ -248,6 +252,8 @@ export function journeysView() {
         const journeys = data.journeys.map((journey) => ({
             id: journey.id,
             deviceModel: journey.deviceModel,
+            appVersion: journey.appVersion,
+            systemVersion: journey.systemVersion,
             // A newer server can send kinds this page doesn't know yet.
             events: journey.events
                 .filter((event) => KINDS[event.kind])

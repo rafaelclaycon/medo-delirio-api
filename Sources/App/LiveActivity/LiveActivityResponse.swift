@@ -46,6 +46,10 @@ struct LiveJourneysResponse: Content {
         let id: String
         /// Like "iPhone 15 Pro". `nil` if the app never said.
         let deviceModel: String?
+        /// Like "14.1". `nil` when `deviceModel` is.
+        let appVersion: String?
+        /// Like "iOS 26.6.2". `nil` when `deviceModel` is.
+        let systemVersion: String?
         /// Oldest first, and never empty.
         let events: [LiveActivityResponse.Event]
     }

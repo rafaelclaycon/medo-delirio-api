@@ -92,6 +92,13 @@ struct LiveActivityController {
 
 extension LiveActivityController {
 
+    private struct Device {
+        let modelName: String
+        let systemName: String
+        let systemVersion: String
+        let appVersion: String
+    }
+
     /// GET /api/v4/live-journeys
     ///
     /// The latest visit of the people who used the app most recently, step by step.
@@ -115,13 +122,16 @@ extension LiveActivityController {
             .map { installId, events in (installId: installId, visit: Self.latestVisit(Self.openingsFirst(events))) }
             .sorted { $0.visit[0].date > $1.visit[0].date }
             .prefix(Self.maxJourneys)
-        let deviceModels = try await Self.deviceModels(
+        let devices = try await Self.devices(
             of: visits.map(\.installId), since: now.addingTimeInterval(-Self.deviceWindow), on: sqlite
         )
         let journeys = visits.map { installId, visit in
-            LiveJourneysResponse.Journey(
+            let device = devices[installId]
+            return LiveJourneysResponse.Journey(
                 id: LiveJourneysResponse.alias(for: installId),
-                deviceModel: deviceModels[installId],
+                deviceModel: device?.modelName,
+                appVersion: device?.appVersion,
+                systemVersion: device.map { "\($0.systemName) \($0.systemVersion)" },
                 events: visit.prefix(Self.maxJourneyEvents).reversed().map { .init($0, now: now) }
             )
         }
@@ -129,22 +139,31 @@ extension LiveActivityController {
     }
 
     /// By install ID. From the latest signal, because an install can move to a new phone.
-    private static func deviceModels(
+    /// Someone who just updated shows the old version until the next day's signal.
+    private static func devices(
         of installIds: [String], since start: Date, on sqlite: any SQLiteDatabase
-    ) async throws -> [String: String] {
+    ) async throws -> [String: Device] {
         guard !installIds.isEmpty else { return [:] }
-        // With MAX, SQLite takes `modelName` from the row that has the latest date.
+        // With MAX, SQLite takes the other columns from the row that has the latest date.
         let rows = try await sqlite.query("""
-            SELECT installId, modelName, MAX(dateTime)
+            SELECT installId, modelName, systemName, systemVersion, appVersion, MAX(dateTime)
             FROM StillAliveSignal
             WHERE dateTime >= ?
               AND installId IN (\(installIds.map { _ in "?" }.joined(separator: ",")))
               AND modelName != ''
             GROUP BY installId
             """, [.text(start.iso8601withFractionalSeconds)] + installIds.map { .text($0) })
-        return rows.reduce(into: [:]) { models, row in
-            guard let installId = row.column("installId")?.string else { return }
-            models[installId] = row.column("modelName")?.string
+        return rows.reduce(into: [:]) { devices, row in
+            guard
+                let installId = row.column("installId")?.string,
+                let modelName = row.column("modelName")?.string,
+                let systemName = row.column("systemName")?.string,
+                let systemVersion = row.column("systemVersion")?.string,
+                let appVersion = row.column("appVersion")?.string
+            else { return }
+            devices[installId] = Device(
+                modelName: modelName, systemName: systemName, systemVersion: systemVersion, appVersion: appVersion
+            )
         }
     }
 
