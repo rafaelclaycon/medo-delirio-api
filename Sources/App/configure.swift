@@ -76,6 +76,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(AddIsUsageDataEnabledToStillAliveSignal())
     app.migrations.add(AddStillAliveSignalInstallIdIndex())
     app.migrations.add(ReplaceStillAliveSignalInstallIdIndex())
+    app.migrations.add(CreateDeviceModelRename())
 
     try await app.autoMigrate()
 

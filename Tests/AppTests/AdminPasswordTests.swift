@@ -31,6 +31,7 @@ struct AdminPasswordTests {
         "GET /api/v3/navigation-analytics",
         "GET /api/v3/sessions-count-from/:date",
         "GET /api/v4/chapters-usage-analytics",
+        "GET /api/v4/device-type-models/:deviceType",
         "GET /api/v4/election-live-analytics",
         "GET /api/v4/election-live-analytics/series",
         "GET /api/v4/episode-analytics",

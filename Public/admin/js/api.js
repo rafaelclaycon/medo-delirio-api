@@ -50,7 +50,7 @@ function reasonIn(text) {
     }
 }
 
-/** An admin route's answer: its JSON, nothing for 204, or the error it gave. */
+/** An admin route's answer: its JSON, null for an empty body, or the error it gave. */
 async function answer(response) {
     // Admin routes answer a missing or expired login with 403.
     if (response.status === 401 || response.status === 403) {
@@ -61,7 +61,8 @@ async function answer(response) {
         const reason = reasonIn(await response.text());
         throw new ApiError(response.status, reason ?? `O servidor respondeu ${response.status}.`);
     }
-    return response.status === 204 ? null : response.json();
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
 }
 
 export const api = {

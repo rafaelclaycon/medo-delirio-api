@@ -12,6 +12,8 @@ import SQLKit
 struct HousekeepingController {
 
     /// `POST /api/v4/replace-device-model-name?oldName=…&newName=…`
+    ///
+    /// Renames a model in every log, and in the ones that arrive from now on.
     func postReplaceDeviceModelNameHandlerV4(req: Request) async throws -> HTTPStatus {
         guard req.hasAdminPassword(ReleaseConfigs.Passwords.assetOperationPassword) else {
             throw Abort(.forbidden)
@@ -23,6 +25,16 @@ struct HousekeepingController {
             throw Abort(.badRequest)
         }
 
+        guard newName != oldName else {
+            // Its own name back: the next logs keep what the app reports.
+            try await DeviceModelRename.query(on: req.db)
+                .filter(\.$reportedName, .equal, oldName)
+                .delete()
+            return .ok
+        }
+
+        let isMerged = try await DeviceModelRename.hasLogsOfItsOwn(newName, on: req.db)
+
         try await req.db.transaction { transaction in
             try await ClientDeviceInfo.query(on: transaction)
                 .filter(\ClientDeviceInfo.$modelName, .equal, oldName)
@@ -33,6 +45,8 @@ struct HousekeepingController {
                 .filter(\StillAliveSignal.$modelName, .equal, oldName)
                 .set(\StillAliveSignal.$modelName, to: newName)
                 .update()
+
+            try await DeviceModelRename.remember(oldName, as: newName, isMerged: isMerged, on: transaction)
         }
         return .ok
     }

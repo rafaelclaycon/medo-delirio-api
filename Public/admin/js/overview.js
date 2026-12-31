@@ -23,6 +23,9 @@ const PERIODS = [
 /** iOS "versions" that are bad data. */
 const BOGUS_IOS_VERSIONS = new Set(['1', '19']);
 
+/** Device types that open a ranking of their models. iPhones already fill the models card. */
+const TYPES_WITH_MODELS = new Set(['iPad', 'Mac']);
+
 /** The last app version that runs on an iOS release the app has since dropped. */
 const LAST_SUPPORTED = {
     '7.7.2': { ios: '15', reason: 'Aparelhos como iPhone 6s/7/SE (1ª ger.) não passam do iOS 15; não têm como atualizar.' },
@@ -374,8 +377,9 @@ export function overviewPage() {
             amount: t.count,
             value: fmt.int(t.count),
             detail: `(${fmt.pct(fmt.share(t.count, total))})`,
+            onSelect: TYPES_WITH_MODELS.has(t.device_type) ? () => typeModelsDialog(dialogs, t, () => page.reload(sources.devices)) : null,
         }))));
-    });
+    }, { note: 'Clique em iPad ou Mac para ver os modelos mais usados.' });
 
     const timezones = section('Fusos horários', sources.devices, (data, body) => {
         const zones = data.top_timezones;
@@ -590,6 +594,159 @@ export function overviewPage() {
             live.stop();
         },
     };
+}
+
+// MARK: - Models of one device type
+
+/** `iPad16,8`, `Mac16,12`: what the app sends for a model it has no name for. */
+const isRawModel = (name) => /^[A-Za-z]+\d+,\d+$/.test(name);
+
+/**
+ * The most used models of a row of the device types card, over the same 30 days. Raw
+ * identifiers and names given here can be changed; `onRename` runs after each change.
+ */
+function typeModelsDialog(parent, { device_type: type, count: total }, onRename) {
+    const top = 10;
+    const body = h('div', { class: 'section-body' }, empty('Carregando…'));
+    let showAll = false;
+    sheet(parent, `Modelos de ${type}`, 'Usuários nos últimos 30 dias', body);
+
+    const onRenamed = () => {
+        onRename();
+        return load();
+    };
+
+    const draw = (models) => {
+        const visible = showAll ? models : models.slice(0, top);
+        put(body,
+            rankedBars(visible.map((m) => ({
+                ...modelName(m, onRenamed),
+                amount: m.count,
+                value: fmt.int(m.count),
+                detail: `(${fmt.pct(fmt.share(m.count, total))})`,
+            })), { numbered: true }),
+            models.length > top ? h('div', { class: 'actions' },
+                h('button', {
+                    type: 'button', class: 'button small',
+                    onClick: () => {
+                        showAll = !showAll;
+                        draw(models);
+                    },
+                }, showAll ? 'Mostrar menos' : `Mostrar todos (${fmt.int(models.length)})`),
+            ) : null,
+            visible.some((m) => isRawModel(m.model_name) || m.renamed_from.length)
+                ? h('p', { class: 'note' }, 'Clique em um nome sublinhado para mudá-lo.') : null,
+        );
+    };
+
+    const load = async () => {
+        try {
+            const models = await api.get(`v4/device-type-models/${encodeURIComponent(type)}`);
+            if (!body.isConnected) return;
+            if (models.length === 0) put(body, empty('Sem dados.'));
+            else draw(models);
+        } catch (error) {
+            if (body.isConnected) put(body, empty(`Não deu para carregar. ${error.message}`));
+        }
+    };
+    load();
+}
+
+/** The name of a model in the ranking and what it was renamed from, with what can be changed. */
+function modelName({ model_name: name, renamed_from: from, is_merged: isMerged }, onRenamed) {
+    // Changing a merged name would change the other model's logs too.
+    const canRename = !isMerged && (from.length > 0 || isRawModel(name));
+    // With more than one source, each can only be corrected from here on.
+    const canSplit = isMerged || from.length > 1;
+    return {
+        name: canRename ? modelRenamer({
+            label: name, oldName: name, current: name, onRenamed,
+            hint: 'Troca o nome em todos os registros, inclusive nos próximos.',
+        }) : name,
+        note: from.length ? [
+            isMerged ? 'inclui ' : 'era ',
+            from.map((reported, i) => [
+                i ? ', ' : null,
+                canSplit ? modelRenamer({
+                    label: reported, oldName: reported, current: name, onRenamed,
+                    hint: `Vale só para os próximos registros de ${reported}. Os antigos já se misturaram e ficam como estão.`,
+                }) : reported,
+            ]),
+        ] : null,
+    };
+}
+
+/**
+ * `label` as a button that turns into a text field, to rename `oldName` in every log it
+ * has and in the next ones. `current` is the name it goes by now.
+ */
+function modelRenamer({ label, oldName, current, hint, onRenamed }) {
+    const el = h('span', { class: 'rename' });
+    const showName = () => put(el, h('button', {
+        type: 'button', class: 'rename-name', title: 'Renomear', onClick: edit,
+    }, label));
+    const cancel = () => {
+        showName();
+        el.firstChild.focus();
+    };
+
+    function edit() {
+        const input = h('input', { type: 'text', value: current, required: true, autocomplete: 'off', 'aria-label': `Novo nome de ${oldName}` });
+        const save = h('button', { type: 'submit', class: 'button small primary' }, 'Salvar');
+        const back = h('button', { type: 'button', class: 'button small', onClick: cancel }, 'Cancelar');
+        const message = h('p', { class: 'form-error', role: 'alert' });
+        const form = h('form', null, input, save, back, h('small', null, hint), message);
+        const busy = (value) => {
+            input.disabled = save.disabled = back.disabled = value;
+        };
+
+        /** The name in use that the person already agreed to merge into. */
+        let agreedTo = null;
+        const ask = (name) => {
+            agreedTo = name;
+            save.textContent = name ? 'Juntar mesmo assim' : 'Salvar';
+            message.textContent = name ? `Já existe “${name}”. Se continuar, os registros dos dois se misturam e não dá mais para separar os antigos.` : '';
+        };
+        input.addEventListener('input', () => ask(null));
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const newName = input.value.trim();
+            if (newName === current) return cancel();
+            if (!newName) {
+                message.textContent = 'Digite um nome.';
+                return;
+            }
+            busy(true);
+            try {
+                if (agreedTo !== newName && (await api.get('v3/all-device-model-names')).includes(newName)) {
+                    ask(newName);
+                    busy(false);
+                    input.focus();
+                    return;
+                }
+                await api.post(`v4/replace-device-model-name?${new URLSearchParams({ oldName, newName })}`);
+            } catch (failure) {
+                ask(null);
+                message.textContent = `Não deu para renomear. ${failure.message}`;
+                busy(false);
+                return;
+            }
+            await onRenamed();
+        });
+        // Escape leaves the field, not the whole sheet.
+        form.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            if (!input.disabled) cancel();
+        });
+        put(el, form);
+        input.focus();
+        input.select();
+    }
+
+    showName();
+    return el;
 }
 
 // MARK: - History of one iOS version or device model
@@ -825,16 +982,15 @@ const DEVICE_YEARS = [
 function groupDeviceModels(names) {
     const real = names.filter((name) => !name.startsWith('Simulator'));
     const isOther = (name) => ['Apple TV', 'Apple Vision', 'Mac'].some((prefix) => name.startsWith(prefix));
-    const isRaw = (name) => /^[A-Za-z]+\d+,\d+$/.test(name);
     const dated = new Set(DEVICE_YEARS.flatMap(([, devices]) => devices));
     const iPhonesFirst = (a, b) => (a.startsWith('iPhone') !== b.startsWith('iPhone') ? (a.startsWith('iPhone') ? -1 : 1) : a.localeCompare(b));
 
     const groups = DEVICE_YEARS
         .map(([year, devices]) => ({ label: String(year), models: real.filter((name) => devices.includes(name)).sort(iPhonesFirst) }));
-    const undated = real.filter((name) => !isOther(name) && !isRaw(name) && !dated.has(name));
+    const undated = real.filter((name) => !isOther(name) && !isRawModel(name) && !dated.has(name));
     if (undated.length) groups.unshift({ label: 'Sem ano', models: undated });
     groups.push({ label: 'Outros', models: real.filter(isOther) });
-    groups.push({ label: 'Identificadores', models: real.filter(isRaw) });
+    groups.push({ label: 'Identificadores', models: real.filter(isRawModel) });
     return groups.filter((group) => group.models.length);
 }
 

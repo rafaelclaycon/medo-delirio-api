@@ -11,6 +11,7 @@ struct ClientLoggingController {
     
     func postClientDeviceInfoHandlerV1(req: Request) async throws -> ClientDeviceInfo {
         let incoming = try req.content.decode(ClientDeviceInfo.self)
+        incoming.modelName = try await DeviceModelRename.name(for: incoming.modelName, on: req.db)
 
         // This endpoint receives two independent one-shot pings per install: the device
         // model name, and the Apple Watch pairing status. They can arrive in any order,
@@ -59,7 +60,10 @@ struct ClientLoggingController {
     
     func postStillAliveSignalHandlerV1(req: Request) async throws -> HTTPStatus {
         let signal = try req.content.decode(StillAliveSignal.self)
-        
+        // Outside the transaction: one that reads before it writes can fail with "database
+        // is locked" when two signals arrive together, and that would lose a signal.
+        signal.modelName = try await DeviceModelRename.name(for: signal.modelName, on: req.db)
+
         try await req.db.transaction { transaction in
             try await signal.save(on: transaction)
         }

@@ -357,6 +357,20 @@ button.ranked-row:hover { background: var(--page); }
 .ranked-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; overflow-wrap: anywhere; }
 .ranked-name small { color: var(--ink-2); font-size: 12px; }
 .numbered .ranked-name::before { counter-increment: rank; content: counter(rank); color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 1.4em; }
+.rename:has(form) { flex: 1; min-width: 0; }
+.rename:has(form) + small { display: none; }
+.ranked-name small:has(form) { flex-basis: 100%; }
+.rename-name {
+    font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+    text-decoration: underline dotted; text-underline-offset: 3px;
+}
+.rename-name:hover { color: var(--action); }
+.rename form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rename input {
+    flex: 1 1 200px; min-width: 0; font: inherit; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 3px 8px;
+}
+.rename small, .rename .form-error { flex-basis: 100%; margin: 0; }
 .ranked-value { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ranked-value strong { color: var(--ink); }
 .ranked-track { grid-column: 1 / -1; display: block; height: 6px; border-radius: 3px; background: var(--grid); }

@@ -98,6 +98,47 @@ struct DeviceAnalyticsTests {
         }
     }
 
+    // MARK: - device-type-models
+
+    @Test func `Device type models ranks one type's models in the last 30 days`() async throws {
+        try await withTestApp { app in
+            try await signal("a", model: "iPad (A16)", system: "iPadOS", at: daysAgo(1), on: app)
+            try await signal("a", model: "iPad (A16)", system: "iPadOS", at: daysAgo(2), on: app)
+            try await signal("b", model: "iPad mini (6th generation)", system: "iPadOS", at: daysAgo(3), on: app)
+            try await signal("c", model: "iPad mini (6th generation)", system: "iPadOS", at: daysAgo(4), on: app)
+            try await signal("old", model: "iPad Air 2", system: "iPadOS", at: daysAgo(40), on: app)
+            try await signal("sim", model: "Simulator iPad (A16)", system: "iPadOS", at: daysAgo(1), on: app)
+            // The iOS app on a Mac says it runs iPadOS.
+            try await signal("d", model: "Mac16,12", system: "iPadOS", onMac: true, at: daysAgo(1), on: app)
+            try await signal("e", model: "iPhone17,1", at: daysAgo(1), on: app)
+
+            func ranking(_ type: String) async throws -> [String] {
+                var ranking: [String] = []
+                try await app.testing().test(.GET, "api/v4/device-type-models/\(type)", headers: .admin) { res async throws in
+                    #expect(res.status == .ok)
+                    ranking = try res.content.decode([DeviceTypeModel].self).map { "\($0.model_name): \($0.count)" }
+                }
+                return ranking
+            }
+
+            #expect(try await ranking("iPad") == ["iPad mini (6th generation): 2", "iPad (A16): 1"])
+            #expect(try await ranking("Mac") == ["Mac16,12: 1"])
+            #expect(try await ranking("Toaster") == [])
+        }
+    }
+
+    @Test func `Device type models isn't cut at 10`() async throws {
+        try await withTestApp { app in
+            for i in 1...12 {
+                try await signal("install-\(i)", model: "iPad\(i)", system: "iPadOS", at: daysAgo(1), on: app)
+            }
+
+            try await app.testing().test(.GET, "api/v4/device-type-models/iPad", headers: .admin) { res async throws in
+                #expect(try res.content.decode([DeviceTypeModel].self).count == 12)
+            }
+        }
+    }
+
     // MARK: - device-model-history and all-device-model-names
 
     @Test func `Device model history covers every month with its share of the total`() async throws {
@@ -231,6 +272,7 @@ struct DeviceAnalyticsTests {
 
     @Test(arguments: [
         "api/v3/device-analytics",
+        "api/v4/device-type-models/iPad",
         "api/v3/device-model-history/iPhone17,1",
         "api/v3/all-device-model-names",
         "api/v3/ios-version-history/26",

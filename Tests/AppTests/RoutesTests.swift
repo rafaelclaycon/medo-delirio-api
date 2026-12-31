@@ -81,6 +81,7 @@ struct RoutesTests {
         "GET /api/v4/classic-retro-starting-version → String",
         "GET /api/v4/content-snapshot → ContentSnapshot",
         "GET /api/v4/device-channels/:installId → Array<String>",
+        "GET /api/v4/device-type-models/:deviceType → Array<DeviceTypeModel>",
         "GET /api/v4/dynamic-banner → String",
         "GET /api/v4/dynamic-banner-dont-show-version → String",
         "GET /api/v4/election-live-analytics → ElectionLiveAnalyticsResponse",

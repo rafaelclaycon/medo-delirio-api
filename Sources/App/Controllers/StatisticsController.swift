@@ -22,6 +22,19 @@ struct StatisticsController {
         END) AS TEXT)
     """
 
+    /// Which bar of the device types card a signal counts in. NULL for anything else.
+    private static let deviceTypeExpr = """
+        CASE
+            WHEN isiOSAppOnMac = 1 THEN 'Mac'
+            WHEN systemName = 'iPadOS' THEN 'iPad'
+            WHEN systemName = 'iOS' THEN 'iPhone'
+            ELSE NULL
+        END
+    """
+
+    /// The period of the device analytics.
+    private static let deviceAnalyticsPeriodClause = "dateTime >= datetime('now', '-30 days')"
+
     /// Excludes signals coming from iOS Simulators. These are only generated while
     /// testing the app on a development Mac and would otherwise pollute the analytics
     /// we provide to MedoHelper.
@@ -411,8 +424,7 @@ struct StatisticsController {
             )
         }
 
-        // Date filter for last 30 days
-        let dateFilter = "dateTime >= datetime('now', '-30 days')"
+        let dateFilter = Self.deviceAnalyticsPeriodClause
 
         // Query 1: Top iOS Versions
         let iosVersionsQuery = """
@@ -444,12 +456,7 @@ struct StatisticsController {
         // Query 3: Top Device Types
         let deviceTypesQuery = """
             SELECT 
-                CASE 
-                    WHEN isiOSAppOnMac = 1 THEN 'Mac'
-                    WHEN systemName = 'iPadOS' THEN 'iPad'
-                    WHEN systemName = 'iOS' THEN 'iPhone'
-                    ELSE NULL
-                END AS device_type,
+                \(Self.deviceTypeExpr) AS device_type,
                 COUNT(DISTINCT installId) AS count
             FROM StillAliveSignal
             WHERE (\(dateFilter))
@@ -532,6 +539,48 @@ struct StatisticsController {
             top_timezones: timezones,
             total_timezones_count: totalTimezones
         )
+    }
+
+    /// Every model of one device type (`iPad`, `Mac` or `iPhone`), most used first, over
+    /// the same period as `device-analytics`.
+    func getDeviceTypeModelsHandlerV4(req: Request) async throws -> [DeviceTypeModel] {
+        guard let deviceType = req.parameters.get("deviceType") else {
+            throw Abort(.internalServerError)
+        }
+        guard req.hasAdminPassword(ReleaseConfigs.Passwords.analyticsPassword) else {
+            throw Abort(.forbidden)
+        }
+
+        guard let sqlite = req.db as? SQLiteDatabase else {
+            return []
+        }
+
+        let query = """
+            SELECT
+                modelName AS model_name,
+                COUNT(DISTINCT installId) AS count
+            FROM StillAliveSignal
+            WHERE modelName IS NOT NULL AND modelName != ''
+              AND \(Self.deviceAnalyticsPeriodClause)
+              AND \(Self.excludeSimulatorsClause)
+              AND \(Self.deviceTypeExpr) = ?
+            GROUP BY modelName
+            ORDER BY count DESC, modelName ASC
+        """
+
+        let renames = Dictionary(grouping: try await DeviceModelRename.query(on: req.db).all(), by: \.newName)
+
+        return try await sqlite.query(query, [.text(deviceType)]).map { row in
+            let modelName = row.column("model_name")?.string ?? ""
+            let renamesToIt = renames[modelName] ?? []
+            return DeviceTypeModel(
+                id: modelName,
+                model_name: modelName,
+                count: row.column("count")?.integer ?? 0,
+                renamed_from: renamesToIt.map(\.reportedName).sorted(),
+                is_merged: renamesToIt.contains(where: \.isMerged)
+            )
+        }
     }
 
     func getDeviceModelHistoryHandlerV3(req: Request) async throws -> DeviceModelHistoryResponse {
@@ -2615,6 +2664,7 @@ extension StatisticsController: RouteCollection {
         v3.get("active-users-daily-last-30-days", use: getActiveUsersDailyLast30DaysHandlerV3)
         v4.get("unique-users", use: getUniqueUsersHandlerV4)
         v3.get("device-analytics", use: getDeviceAnalyticsHandlerV3)
+        v4.get("device-type-models", ":deviceType", use: getDeviceTypeModelsHandlerV4)
         v3.get("device-model-history", ":modelName", use: getDeviceModelHistoryHandlerV3)
         v3.get("all-device-model-names", use: getAllDeviceModelNamesHandlerV3)
         v3.get("ios-version-history", ":majorVersion", use: getIOSVersionHistoryHandlerV3)
