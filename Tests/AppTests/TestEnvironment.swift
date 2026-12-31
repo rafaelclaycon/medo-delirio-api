@@ -1,4 +1,5 @@
 @testable import App
+import APNSTestServer
 import Crypto
 import VaporTesting
 import Foundation
@@ -34,6 +35,9 @@ enum TestEnvironment {
         // Empty means the web login is off. Set here so a developer's own `.env`, which
         // Vapor loads without replacing what's already set, can't turn it on in tests.
         setenv("ADMIN_WEB_PASSWORD", "", 1)
+        // Off for the same reason: five seconds after an app starts, the poll would check the
+        // real feed in the middle of a test.
+        setenv("RSS_POLLING_ENABLED", "false", 1)
         // A throwaway key, on one line like in `.env`. Replaces a developer's real one.
         let pushKey = P256.Signing.PrivateKey().pemRepresentation.replacingOccurrences(of: "\n", with: "\\n")
         setenv("APNS_PRIVATE_KEY", pushKey, 1)
@@ -49,6 +53,23 @@ enum TestEnvironment {
 func withTestApp<T>(_ test: (Application) async throws -> T) async throws -> T {
     TestEnvironment.configurePasswords()
     return try await withApp(configure: configure, test)
+}
+
+/// Like `withTestApp`, with pushes going to a local stand-in for APNs. It only accepts tokens
+/// of 64 hex characters.
+func withPushTestApp(_ test: (Application, APNSTestServer) async throws -> Void) async throws {
+    let server = APNSTestServer()
+    try await server.start()
+    do {
+        try await withTestApp { app in
+            try await app.configurePush(environment: .custom(url: "http://127.0.0.1", port: server.port))
+            try await test(app, server)
+        }
+    } catch {
+        try? await server.shutdown()
+        throw error
+    }
+    try await server.shutdown()
 }
 
 extension HTTPHeaders {

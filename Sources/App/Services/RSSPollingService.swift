@@ -10,6 +10,7 @@ struct RSSPollingService {
     static let requestTimeoutSeconds: Int64 = 30
 
     let app: Application
+    var pauseBetweenDevices: Duration = .milliseconds(500)
 
     struct FeedEpisode: Sendable, Equatable {
         let guid: String
@@ -134,16 +135,18 @@ struct RSSPollingService {
                         existing.episodeGUID = guid
                         existing.episodeTitle = title
                         existing.episodeChangedAt = Date()
-                        let result = await sendNewEpisodeNotifications(title: title)
-                        existing.lastNotificationSentCount = result.sentCount
-                        existing.lastNotifiedDeviceIds = result.deviceIds.joined(separator: ",")
-                        existing.lastNotifiedAt = Date()
+                        existing.notifiedInstallIds = []
                     }
                 } else {
                     app.logger.info("RSS poll: no new episode (latest: \"\(existing.episodeTitle)\")")
                 }
 
+                // Saved before notifying, so a restart halfway knows what it was doing.
                 try await existing.save(on: db)
+
+                if existing.isNotificationPending {
+                    await notifySubscribers(about: existing)
+                }
             } else {
                 app.logger.info("RSS poll: seeded initial episode - \"\(title)\"")
                 let record = LastKnownEpisode(
@@ -228,41 +231,50 @@ struct RSSPollingService {
         }
     }
 
-    func sendNewEpisodeNotifications(title: String) async -> (sentCount: Int, deviceIds: [String]) {
+    // MARK: - Notifying
+
+    /// Sends the push to every subscriber who hasn't had it yet, saving each one right after
+    /// their push. When the server stops halfway, the episode stays pending and the next check
+    /// continues with the rest. At worst, the one device being notified at that moment gets it
+    /// twice.
+    private func notifySubscribers(about episode: LastKnownEpisode) async {
         let db = app.db
 
         do {
-            guard let channel = try await PushChannel.query(on: db)
+            let channel = try await PushChannel.query(on: db)
                 .filter(\PushChannel.$channelId, .equal, "new_episodes")
                 .with(\.$devices)
                 .first()
-            else {
+            if channel == nil {
                 app.logger.warning("RSS poll: 'new_episodes' channel not found — skipping notifications")
-                return (0, [])
             }
 
-            let devices = channel.devices
-            guard !devices.isEmpty else {
-                app.logger.info("RSS poll: no devices subscribed to 'new_episodes' — skipping notifications")
-                return (0, [])
+            let alreadyNotified = Set(episode.notifiedInstallIds)
+            if !alreadyNotified.isEmpty {
+                app.logger.info("RSS poll: resuming notifications, \(alreadyNotified.count) already sent")
             }
+            let devices = (channel?.devices ?? []).filter { !alreadyNotified.contains($0.installId) }
 
             let notification = TypedNotification(
                 title: "Novo Episódio",
-                body: "\"\(title)\" já disponível.",
+                body: "\"\(episode.episodeTitle)\" já disponível.",
                 type: "new_episode"
             )
 
-            var sentCount = 0
-            var sentDeviceIds: [String] = []
             for device in devices {
                 guard let token = device.pushToken, !token.isEmpty else {
                     continue
                 }
+                // Once cancelled, every push would fail at once and the rest would be lost.
+                guard !Task.isCancelled else { break }
                 do {
                     try await app.sendAlertPush(notification, to: token)
-                    sentCount += 1
-                    sentDeviceIds.append(device.installId)
+                    episode.notifiedInstallIds.append(device.installId)
+                    do {
+                        try await episode.save(on: db)
+                    } catch {
+                        app.logger.error("RSS poll: failed to save that \(device.installId) was notified - \(error)")
+                    }
                 } catch {
                     if PushTokenErrors.isInvalidToken(error) {
                         try? await device.delete(on: db)
@@ -271,14 +283,19 @@ struct RSSPollingService {
                         app.logger.error("RSS poll: failed to send push to \(device.installId): \(error)")
                     }
                 }
-                try? await Task.sleep(nanoseconds: 500_000_000)
+                try? await Task.sleep(for: pauseBetweenDevices)
             }
 
-            app.logger.info("RSS poll: sent \(sentCount)/\(devices.count) new episode notifications")
-            return (sentCount, sentDeviceIds)
+            guard !Task.isCancelled else {
+                app.logger.info("RSS poll: stopped while notifying, \(episode.notifiedInstallIds.count) sent so far")
+                return
+            }
+
+            episode.lastNotifiedAt = Date()
+            try await episode.save(on: db)
+            app.logger.info("RSS poll: \(episode.notifiedInstallIds.count) new episode notifications sent")
         } catch {
-            app.logger.error("RSS poll: failed to query new_episodes channel - \(error)")
-            return (0, [])
+            app.logger.error("RSS poll: failed to notify, the next check will continue - \(error)")
         }
     }
 }

@@ -61,3 +61,28 @@ final class LastKnownEpisode: Model, Content, @unchecked Sendable {
         self.lastNotifiedAt = lastNotifiedAt
     }
 }
+
+// MARK: - Notifying
+
+extension LastKnownEpisode {
+
+    /// True from the moment a new episode is saved until everyone has been notified.
+    /// `lastNotifiedAt` is only set at the end, so until then it's older than the episode.
+    /// An episode recorded by the very first check has no `episodeChangedAt` and is never
+    /// announced.
+    var isNotificationPending: Bool {
+        guard let episodeChangedAt else { return false }
+        return (lastNotifiedAt ?? .distantPast) < episodeChangedAt
+    }
+
+    /// Who already got the push for this episode.
+    var notifiedInstallIds: [String] {
+        get {
+            (lastNotifiedDeviceIds ?? "").split(separator: ",").map(String.init)
+        }
+        set {
+            lastNotifiedDeviceIds = newValue.joined(separator: ",")
+            lastNotificationSentCount = newValue.count
+        }
+    }
+}

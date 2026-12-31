@@ -154,7 +154,7 @@ struct RSSPollingServiceTests {
 
     /// A feed shaped like Spreaker's, newest episode first. The `latest…` values change only
     /// the first item.
-    private static func feed(
+    static func feed(
         itemCount: Int,
         latestHasGUID: Bool = true,
         latestTitle: String? = nil,
