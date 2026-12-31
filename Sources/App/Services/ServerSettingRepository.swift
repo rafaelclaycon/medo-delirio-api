@@ -20,4 +20,10 @@ struct ServerSettingRepository {
             try await ServerSetting(key: key, value: value).save(on: db)
         }
     }
+
+    static func remove(key: String, db: Database) async throws {
+        try await ServerSetting.query(on: db)
+            .filter(\.$key == key)
+            .delete()
+    }
 }

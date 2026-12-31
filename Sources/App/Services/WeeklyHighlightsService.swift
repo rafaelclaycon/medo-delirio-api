@@ -14,6 +14,7 @@ struct WeeklyHighlightsSendResult: Content {
 struct WeeklyHighlightsService {
 
     let app: Application
+    var pauseBetweenDevices: Duration = .milliseconds(500)
 
     private static let lastSentKey = "weekly_highlights_last_sent"
 
@@ -43,7 +44,7 @@ struct WeeklyHighlightsService {
         do {
             guard let highlight = try await nextHighlight() else { return nil }
             app.logger.info("Weekly highlights: week \(weekOfYear) → sending \(highlight.logType)")
-            return await send(highlight, weekNumber: weekOfYear)
+            return await send(highlight, weekNumber: weekOfYear, resumableOn: force ? nil : today)
         } catch {
             app.logger.error("Weekly highlights: error - \(error)")
             return nil
@@ -68,7 +69,10 @@ struct WeeklyHighlightsService {
 
     /// Logs the send before the broadcast, which takes over an hour. If the server restarts
     /// in the middle, next week still knows what this one was.
-    private func send(_ highlight: WeeklyHighlight, weekNumber: Int) async -> WeeklyHighlightsSendResult {
+    ///
+    /// With a day in `resumableOn`, a restart that day continues it. Manual sends have none, so
+    /// that one started during Friday's doesn't replace its progress.
+    private func send(_ highlight: WeeklyHighlight, weekNumber: Int, resumableOn day: String?) async -> WeeklyHighlightsSendResult {
         let log = WeeklyHighlightLog(
             weekNumber: weekNumber,
             notificationType: highlight.logType,
@@ -78,11 +82,22 @@ struct WeeklyHighlightsService {
         )
         await save(log)
 
-        let result = await broadcast(notification: highlight.notification)
+        let progress = day.map {
+            WeeklyHighlightProgress(logId: log.id, day: $0, notification: highlight.notification)
+        }
+        await save(progress, on: app.db)
 
-        log.sentCount = result.sentCount
-        log.dateTime = Date().iso8601withFractionalSeconds
-        await save(log)
+        let result = await broadcast(highlight.notification, progress: progress)
+
+        // An unfinished one is completed when it's resumed.
+        if progress == nil || result.isComplete {
+            log.sentCount = result.sentCount
+            log.dateTime = Date().iso8601withFractionalSeconds
+            await save(log)
+        }
+        if progress != nil, result.isComplete {
+            await clearProgress()
+        }
 
         return WeeklyHighlightsSendResult(
             notificationType: highlight.logType,
@@ -175,11 +190,20 @@ struct WeeklyHighlightsService {
         return WeeklyHighlight(topReaction: topName)
     }
 
-    private func broadcast(notification: TypedNotification) async -> (sentCount: Int, deviceIds: [String], errors: [String]) {
-        let db = app.db
+    private struct BroadcastResult {
         var sentCount = 0
-        var sentDeviceIds: [String] = []
+        var deviceIds: [String] = []
         var errors: [String] = []
+        /// False when the server is stopping, or the subscribers couldn't be read.
+        var isComplete = false
+    }
+
+    /// With `progress`, starts after the last device in it and saves it after each one.
+    private func broadcast(_ notification: TypedNotification, progress: WeeklyHighlightProgress? = nil) async -> BroadcastResult {
+        // Taken once: when the server is stopping, `app.db` may be gone before this ends.
+        let db = app.db
+        var progress = progress
+        var result = BroadcastResult(sentCount: progress?.sentCount ?? 0)
 
         do {
             guard let channel = try await PushChannel.query(on: db)
@@ -188,43 +212,113 @@ struct WeeklyHighlightsService {
                 .first()
             else {
                 app.logger.warning("Weekly highlights: 'weekly_highlights' channel not found")
-                return (0, [], ["'weekly_highlights' channel not found"])
+                result.errors.append("'weekly_highlights' channel not found")
+                result.isComplete = true
+                return result
             }
 
             let devices = channel.devices
-            guard !devices.isEmpty else {
-                app.logger.info("Weekly highlights: no devices subscribed to 'weekly_highlights'")
-                return (0, [], [])
-            }
+                .filter { progress?.isLeft($0.installId) ?? true }
+                .sorted { $0.installId < $1.installId }
 
             for device in devices {
                 guard let token = device.pushToken, !token.isEmpty else { continue }
+                // Once cancelled, every push would fail at once and the rest would be lost.
+                guard !Task.isCancelled else { break }
                 do {
                     try await app.sendAlertPush(notification, to: token)
-                    sentCount += 1
-                    sentDeviceIds.append(device.installId)
+                    result.sentCount += 1
+                    result.deviceIds.append(device.installId)
                 } catch {
                     if PushTokenErrors.isInvalidToken(error) {
                         try? await device.delete(on: db)
                         let msg = "Deleted invalid token for device \(device.installId)"
                         app.logger.info("Weekly highlights: \(msg)")
-                        errors.append(msg)
+                        result.errors.append(msg)
+                    } else if Task.isCancelled {
+                        break
                     } else {
                         let msg = "Failed to send to \(device.installId): \(error)"
                         app.logger.error("Weekly highlights: \(msg)")
-                        errors.append(msg)
+                        result.errors.append(msg)
                     }
                 }
-                try? await Task.sleep(nanoseconds: 500_000_000)
+                if progress != nil {
+                    progress?.lastInstallId = device.installId
+                    progress?.sentCount = result.sentCount
+                    await save(progress, on: db)
+                }
+                try? await Task.sleep(for: pauseBetweenDevices)
             }
 
-            app.logger.info("Weekly highlights: sent \(sentCount)/\(devices.count) notifications")
+            if Task.isCancelled {
+                app.logger.info("Weekly highlights: stopped while sending, \(result.sentCount) sent so far")
+            } else {
+                app.logger.info("Weekly highlights: \(result.sentCount) notifications sent")
+                result.isComplete = true
+            }
         } catch {
             let msg = "Failed to query channel: \(error)"
             app.logger.error("Weekly highlights: \(msg)")
-            errors.append(msg)
+            result.errors.append(msg)
         }
 
-        return (sentCount, sentDeviceIds, errors)
+        return result
+    }
+
+    // MARK: - Resuming
+
+    /// Continues Friday's send if the server stopped in the middle of it. Only on the same
+    /// day, so nobody gets last week's highlight in the small hours or days later.
+    func resumeInterruptedSend(now: Date = .now) async {
+        let db = app.db
+        do {
+            guard let json = try await ServerSettingRepository.get(key: WeeklyHighlightProgress.settingKey, db: db) else {
+                return
+            }
+            let progress = try JSONDecoder().decode(WeeklyHighlightProgress.self, from: Data(json.utf8))
+            let log = try await WeeklyHighlightLog.find(progress.logId, on: db)
+
+            guard progress.day == Self.brtDateFormatter.string(from: now) else {
+                app.logger.warning("Weekly highlights: the send from \(progress.day) stopped after \(progress.sentCount) and is too old to resume")
+                await finish(log, sentCount: progress.sentCount)
+                return
+            }
+
+            app.logger.info("Weekly highlights: resuming, \(progress.sentCount) already sent")
+            let result = await broadcast(progress.notification, progress: progress)
+            if result.isComplete {
+                await finish(log, sentCount: result.sentCount)
+            }
+        } catch {
+            app.logger.error("Weekly highlights: failed to resume - \(error)")
+        }
+    }
+
+    private func finish(_ log: WeeklyHighlightLog?, sentCount: Int) async {
+        if let log {
+            log.sentCount = sentCount
+            await save(log)
+        }
+        await clearProgress()
+    }
+
+    private func clearProgress() async {
+        do {
+            try await ServerSettingRepository.remove(key: WeeklyHighlightProgress.settingKey, db: app.db)
+        } catch {
+            app.logger.error("Weekly highlights: failed to clear the progress - \(error)")
+        }
+    }
+
+    /// Best-effort, like the log.
+    private func save(_ progress: WeeklyHighlightProgress?, on db: any Database) async {
+        guard let progress else { return }
+        do {
+            let json = String(decoding: try JSONEncoder().encode(progress), as: UTF8.self)
+            try await ServerSettingRepository.set(key: WeeklyHighlightProgress.settingKey, value: json, db: db)
+        } catch {
+            app.logger.error("Weekly highlights: failed to save the progress - \(error)")
+        }
     }
 }

@@ -11,6 +11,8 @@ final class WeeklyHighlightsLifecycle: LifecycleHandler, @unchecked Sendable {
         // Works out the next Friday 18:00 BRT before every wait instead of adding a fixed
         // week, so a slow send or a restart never shifts the schedule.
         task = Task {
+            await service.resumeInterruptedSend()
+
             while !Task.isCancelled {
                 let delay = Self.secondsUntilNextFriday18BRT(from: .now)
                 let hours = delay / 3600
