@@ -42,6 +42,24 @@ struct ReactionsController {
             .all()
     }
 
+    /// Which sounds each reaction has, all in one go and with nothing else, for the app to find
+    /// what someone's favorites have in common. Reactions without sounds are left out.
+    func getReactionSoundIdsHandlerV4(req: Request) async throws -> [ReactionSoundIds] {
+        let reactions = try await Reaction.query(on: req.db)
+            .sort(\.$position)
+            .all()
+        let sounds = try await ReactionSound.query(on: req.db)
+            .sort(\.$position)
+            .all()
+        // Reaction ids are kept as text here, so their case can differ.
+        let soundsByReaction = Dictionary(grouping: sounds) { UUID(uuidString: $0.reactionId) }
+
+        return reactions.compactMap { reaction in
+            guard let id = reaction.id, let sounds = soundsByReaction[id] else { return nil }
+            return ReactionSoundIds(reactionId: id.uuidString, title: reaction.title, soundIds: sounds.map(\.soundId))
+        }
+    }
+
     func getReactionsForSoundHandler(req: Request) async throws -> [Reaction] {
         guard let soundId = req.parameters.get("soundId", as: String.self) else {
             throw Abort(.badRequest)
@@ -195,6 +213,7 @@ extension ReactionsController: RouteCollection {
         v4.get("reactions", use: getAllReactionsHandlerV4)
         v4.get("reaction", ":reactionId", use: getReactionHandlerV4)
         v4.get("reaction-sounds", ":reactionId", use: getReactionSoundsHandlerV4)
+        v4.get("reaction-sound-ids", use: getReactionSoundIdsHandlerV4)
         v4.get("reactions-for-sound", ":soundId", use: getReactionsForSoundHandler)
         v4.post("create-reaction", use: postCreateReactionHandlerV4)
         v4.post("add-sounds-to-reaction", use: postAddSoundsToReactionHandlerV4)

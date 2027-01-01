@@ -106,6 +106,7 @@ struct RoutesTests {
         "GET /api/v4/push-audience → PushAudience",
         "GET /api/v4/push-broadcast/:id → PushBroadcastStatus",
         "GET /api/v4/push-broadcasts → Array<PushBroadcastStatus>",
+        "GET /api/v4/reaction-sound-ids → Array<ReactionSoundIds>",
         "GET /api/v4/reaction-sounds/:reactionId → Array<ReactionSound>",
         "GET /api/v4/reaction/:reactionId → Reaction",
         "GET /api/v4/reactions → Array<Reaction>",

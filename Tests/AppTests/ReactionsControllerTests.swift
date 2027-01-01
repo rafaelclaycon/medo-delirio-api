@@ -112,6 +112,26 @@ struct ReactionsControllerTests {
         }
     }
 
+    @Test func `Reaction sound ids returns each reaction with its sounds in order`() async throws {
+        try await withTestApp { app in
+            let second = try await createReaction(title: "Segunda", position: 2, on: app)
+            let first = try await createReaction(title: "Primeira", position: 1, on: app)
+            try await createReaction(title: "Vazia", position: 3, on: app)
+            try await addSound("SOUND-2", to: first.uuidString, position: 2, on: app)
+            try await addSound("SOUND-1", to: first.uuidString, position: 1, on: app)
+            try await addSound("SOUND-1", to: second.uuidString.lowercased(), on: app)
+            try await addSound("SOUND-3", to: "not-a-uuid", on: app)
+
+            try await app.testing().test(.GET, "api/v4/reaction-sound-ids", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+                #expect(try res.content.decode([ReactionSoundIds].self) == [
+                    ReactionSoundIds(reactionId: first.uuidString, title: "Primeira", soundIds: ["SOUND-1", "SOUND-2"]),
+                    ReactionSoundIds(reactionId: second.uuidString, title: "Segunda", soundIds: ["SOUND-1"]),
+                ])
+            })
+        }
+    }
+
     @Test func `Reactions for sound returns the reactions that contain it`() async throws {
         try await withTestApp { app in
             let withSound = try await createReaction(title: "Com", on: app)
