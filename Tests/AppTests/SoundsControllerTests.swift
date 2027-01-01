@@ -125,10 +125,11 @@ struct SoundsControllerTests {
                 #expect(list.count == 1)
                 let json = try #require(list.first)
                 // authorName is always nil here, so the key is left out entirely.
-                #expect(Set(json.keys) == ["id", "title", "authorId", "description", "filename", "dateAdded", "duration", "isOffensive", "isFromServer"])
+                #expect(Set(json.keys) == ["id", "title", "authorId", "authorIds", "description", "filename", "dateAdded", "duration", "isOffensive", "isFromServer"])
                 #expect(json["id"] as? String == id.uuidString)
                 #expect(json["title"] as? String == "Som")
                 #expect(json["authorId"] as? String == "BBBBBBBB-0000-0000-0000-000000000001")
+                #expect(json["authorIds"] as? [String] == ["BBBBBBBB-0000-0000-0000-000000000001"])
                 #expect(json["description"] as? String == "Descrição")
                 #expect(json["filename"] as? String == "arquivo-Som.mp3")
                 #expect(json["dateAdded"] as? String == "2026-10-01T12:34:56Z")

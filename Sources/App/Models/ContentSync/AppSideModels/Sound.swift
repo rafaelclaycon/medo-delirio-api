@@ -13,7 +13,11 @@ struct Sound: Hashable, Codable, Identifiable, Content {
     
     let id: String
     let title: String
+    /// The primary author. App versions from before `authorIds` only know this one.
     let authorId: String
+    /// Every author, the primary one first. Always sent; optional because `import-sounds`
+    /// also takes lists made before it existed.
+    let authorIds: [String]?
     let authorName: String?
     let description: String
     let filename: String
@@ -26,6 +30,7 @@ struct Sound: Hashable, Codable, Identifiable, Content {
         id: String,
         title: String,
         authorId: String,
+        authorIds: [String]? = nil,
         authorName: String?,
         description: String,
         filename: String,
@@ -37,6 +42,7 @@ struct Sound: Hashable, Codable, Identifiable, Content {
         self.id = id
         self.title = title
         self.authorId = authorId
+        self.authorIds = authorIds
         self.authorName = authorName
         self.description = description
         self.filename = filename
@@ -52,6 +58,7 @@ struct Sound: Hashable, Codable, Identifiable, Content {
         self.id = content.id?.uuidString ?? ""
         self.title = content.title
         self.authorId = content.authorId
+        self.authorIds = content.allAuthorIds
         self.authorName = nil
         self.description = content.description
         self.filename = "\(content.fileId).mp3"

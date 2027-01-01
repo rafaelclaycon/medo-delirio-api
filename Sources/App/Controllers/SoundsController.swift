@@ -20,6 +20,7 @@ struct SoundsController {
         try await req.db.transaction { transaction in
             for sound in sounds {
                 let medoContent = MedoContent(sound: sound)
+                try await medoContent.settleAuthors(on: transaction)
                 try await medoContent.create(on: transaction)
             }
         }
@@ -33,6 +34,7 @@ struct SoundsController {
         }
 
         let content = try req.content.decode(MedoContent.self)
+        try await content.settleAuthors(on: req.db)
         try await req.db.transaction { transaction in
             try await content.save(on: transaction)
         }

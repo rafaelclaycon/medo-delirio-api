@@ -20,7 +20,14 @@ final class MedoContent: Model, Content, @unchecked Sendable {
     
     @Field(key: "authorId")
     var authorId: String
-    
+
+    /// Every author in order, starting with `authorId`, for a sound that has more than one.
+    /// Nil otherwise: read `allAuthorIds` to cover both.
+    ///
+    /// `@OptionalField` because requests from an older MedoHelper don't have the key.
+    @OptionalField(key: "authorIds")
+    var authorIds: [String]?
+
     @Field(key: "description")
     var description: String
     
@@ -53,6 +60,7 @@ final class MedoContent: Model, Content, @unchecked Sendable {
         self.id = UUID(uuidString: sound.id)
         self.title = sound.title
         self.authorId = sound.authorId
+        self.authorIds = sound.authorIds
         self.description = sound.description
         self.fileId = sound.filename
         self.creationDate = sound.dateAdded?.iso8601withFractionalSeconds ?? Date().iso8601withFractionalSeconds
