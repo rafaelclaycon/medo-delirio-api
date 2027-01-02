@@ -31,6 +31,7 @@ struct SongsController {
         }
 
         let content = try req.content.decode(MedoContent.self)
+        try await content.settleAuthors(on: req.db)
         try await req.db.transaction { transaction in
             try await content.save(on: transaction)
         }

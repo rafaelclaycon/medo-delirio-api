@@ -86,7 +86,7 @@ struct UpdateEventsController {
             throw Abort(.notFound)
         }
         existingMedoContent.title = medoContent.title
-        existingMedoContent.authorId = medoContent.authorId
+        try await existingMedoContent.updateAuthors(from: medoContent, on: req.db)
         existingMedoContent.description = medoContent.description
         //existingMedoContent.fileId = medoContent.fileId
         existingMedoContent.duration = medoContent.duration

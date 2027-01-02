@@ -77,6 +77,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(AddStillAliveSignalInstallIdIndex())
     app.migrations.add(ReplaceStillAliveSignalInstallIdIndex())
     app.migrations.add(CreateDeviceModelRename())
+    app.migrations.add(AddAuthorIdsFieldToMedoContent())
 
     try await app.autoMigrate()
 
