@@ -276,7 +276,103 @@ struct MultipleAuthorsTests {
         }
     }
 
+    // MARK: - Older App Versions
+
+    /// "A e B" is its own author entry, from when a sound could only have one.
+    @Test func `An entry outside the list is kept for older app versions`() async throws {
+        try await withTestApp { app in
+            let a = try await createAuthor("A", on: app)
+            let b = try await createAuthor("B", on: app)
+            let both = try await createAuthor("A e B", on: app)
+            let created = UUID()
+            let edited = try await createContent(authorId: both, on: app)
+
+            #expect(try await send(.POST, "api/v3/create-sound", try body(id: created, authorId: both.lowercased(), authorIds: [a, b]), on: app) == .created)
+            #expect(try await update(edited, authorId: both, authorIds: [a, b], on: app) == .ok)
+
+            for id in [created, edited] {
+                try await app.testing().test(.GET, "api/v3/sound/\(id.uuidString)", afterResponse: { res async throws in
+                    let sound = try res.content.decode(Sound.self)
+                    #expect(sound.authorId == both)
+                    #expect(sound.authorIds == [a, b])
+                })
+            }
+        }
+    }
+
+    @Test func `The entry for older versions goes away with the list or when it isn't sent`() async throws {
+        try await withTestApp { app in
+            let a = try await createAuthor("A", on: app)
+            let b = try await createAuthor("B", on: app)
+            let both = try await createAuthor("A e B", on: app)
+
+            for (authorId, list, stored) in [(both, [b], nil), (b, [a, b], [a, b]), ("", [a, b], [a, b])] as [(String, [String], [String]?)] {
+                let id = try await createContent(authorId: both, authorIds: [a, b], on: app)
+                #expect(try await update(id, authorId: authorId, authorIds: list, on: app) == .ok)
+                let sound = try await saved(id, on: app)
+                #expect(sound.authorId == list[0])
+                #expect(sound.authorIds == stored)
+            }
+        }
+    }
+
+    @Test func `An unknown entry for older versions is refused`() async throws {
+        try await withTestApp { app in
+            let (a, b) = (try await createAuthor("A", on: app), try await createAuthor("B", on: app))
+            let id = try await createContent(authorId: a, on: app)
+            for unknown in ["not-a-uuid", UUID().uuidString] {
+                #expect(try await update(id, authorId: unknown, authorIds: [a, b], on: app) == .badRequest)
+            }
+            let sound = try await saved(id, on: app)
+            #expect(sound.title == "Original")
+            #expect(sound.authorId == a)
+            #expect(sound.authorIds == nil)
+        }
+    }
+
+    /// What a MedoHelper from before the list sends.
+    @Test func `An update without the list treats an entry outside it on its own`() async throws {
+        try await withTestApp { app in
+            let a = try await createAuthor("A", on: app)
+            let b = try await createAuthor("B", on: app)
+            let both = try await createAuthor("A e B", on: app)
+            let other = try await createAuthor("A & B", on: app)
+            let id = try await createContent(authorId: both, authorIds: [a, b], on: app)
+
+            // The same entry, as when replacing the file, and then another one.
+            for entry in [both, other] {
+                #expect(try await update(id, authorId: entry, on: app) == .ok)
+                let sound = try await saved(id, on: app)
+                #expect(sound.authorId == entry)
+                #expect(sound.authorIds == [a, b])
+            }
+
+            // Someone who is in the list becomes the primary author, and no one is lost.
+            #expect(try await update(id, authorId: b, on: app) == .ok)
+            let sound = try await saved(id, on: app)
+            #expect(sound.authorId == b)
+            #expect(sound.authorIds == [b, a])
+        }
+    }
+
     // MARK: - Rankings
+
+    @Test func `A sound with an entry for older versions is ranked once under it`() async throws {
+        try await withTestApp { app in
+            let a = try await createAuthor("A", on: app)
+            let b = try await createAuthor("B", on: app)
+            let both = try await createAuthor("A e B", on: app)
+            let id = try await createContent(authorId: both, authorIds: [a, b], on: app)
+            try await ShareCountStat(
+                installId: "install-1", contentId: id.uuidString, contentType: 0, shareCount: 3, dateTime: "2026-12-01T10:00:00.000Z"
+            ).create(on: app.db)
+
+            try await app.testing().test(.GET, "api/v3/sound-share-count-stats-all-time", afterResponse: { res async throws in
+                let items = try res.content.decode([TopChartItem].self)
+                #expect(items.map(\.contentAuthorName) == ["A e B"])
+            })
+        }
+    }
 
     @Test func `A sound with two authors is ranked once under the primary one`() async throws {
         try await withTestApp { app in

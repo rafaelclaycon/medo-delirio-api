@@ -18,10 +18,11 @@ final class MedoContent: Model, Content, @unchecked Sendable {
     @Field(key: "title")
     var title: String
     
+    /// The only author that app versions from before `authorIds` know. See `MedoContent+Authors`.
     @Field(key: "authorId")
     var authorId: String
 
-    /// Every author in order, starting with `authorId`, for a sound that has more than one.
+    /// Every author in order, the primary one first, for a sound that has more than one.
     /// Nil otherwise: read `allAuthorIds` to cover both.
     ///
     /// `@OptionalField` because requests from an older MedoHelper don't have the key.

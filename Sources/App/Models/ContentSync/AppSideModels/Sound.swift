@@ -13,7 +13,8 @@ struct Sound: Hashable, Codable, Identifiable, Content {
     
     let id: String
     let title: String
-    /// The primary author. App versions from before `authorIds` only know this one.
+    /// What app versions from before `authorIds` show. The primary author, or an entry that
+    /// names several people, like "Lula e Bolsonaro", and then it isn't in `authorIds`.
     let authorId: String
     /// Every author, the primary one first. Always sent; optional because `import-sounds`
     /// also takes lists made before it existed.

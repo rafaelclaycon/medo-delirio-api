@@ -8,6 +8,9 @@
 import Fluent
 import Vapor
 
+/// App versions from before `authorIds` only read `authorId`. It's normally the first author,
+/// but a sound with several can have someone outside the list there, like the "Lula e
+/// Bolsonaro" entry, so those versions still show everyone's name.
 extension MedoContent {
 
     /// Every author, the primary one first. Empty for songs, which have none.
@@ -18,15 +21,15 @@ extension MedoContent {
         return authorId.isEmpty ? [] : [authorId]
     }
 
-    /// For content decoded from a request and about to be created: checks the `authorIds` it
-    /// came with, if any, and makes `authorId` follow them.
+    /// For content decoded from a request and about to be created: checks the authors it came
+    /// with. Without `authorIds`, `authorId` stays as sent.
     func settleAuthors(on db: any Database) async throws {
         guard contentType == .sound else {
             authorIds = nil
             return
         }
         if let authorIds {
-            setAuthors(try await Self.validAuthorIds(from: authorIds, on: db))
+            try await setAuthors(authorIds, oldVersionsAuthorId: authorId, on: db)
         }
     }
 
@@ -34,7 +37,7 @@ extension MedoContent {
     ///
     /// A MedoHelper from before `authorIds` existed only sends `authorId`, including when it
     /// replaces a sound's file. That must not erase the other authors, so without a list only
-    /// the primary author changes.
+    /// what `authorId` stands for changes.
     func updateAuthors(from request: MedoContent, on db: any Database) async throws {
         guard request.contentType == .sound else {
             authorId = request.authorId
@@ -42,18 +45,36 @@ extension MedoContent {
             return
         }
         if let sentIds = request.authorIds {
-            setAuthors(try await Self.validAuthorIds(from: sentIds, on: db))
+            try await setAuthors(sentIds, oldVersionsAuthorId: request.authorId, on: db)
         } else {
-            let newPrimary = request.authorId
-            let others = newPrimary.isEmpty ? [] : allAuthorIds.dropFirst().filter { $0 != newPrimary.uppercased() }
-            setAuthors([newPrimary] + others)
+            updateAuthorId(to: request.authorId)
         }
     }
 
-    /// `ids` must not be empty. `authorIds` is only stored when there is more than one.
-    private func setAuthors(_ ids: [String]) {
+    private func updateAuthorId(to newId: String) {
+        let currentIds = allAuthorIds
+        let isOutsideTheList = !currentIds.contains(authorId)
+        if isOutsideTheList, !newId.isEmpty, !currentIds.contains(newId.uppercased()) {
+            authorId = newId
+            return
+        }
+        // `authorId` is the primary author, or is about to be.
+        let others = isOutsideTheList ? currentIds[...] : currentIds.dropFirst()
+        let ids = newId.isEmpty ? [] : [newId] + others.filter { $0 != newId.uppercased() }
+        authorId = newId
+        authorIds = ids.count > 1 ? ids : nil
+    }
+
+    /// `authorIds` is only stored when there is more than one. `oldVersionsAuthorId` only
+    /// counts then, and if it isn't in the list: otherwise `authorId` is the first author.
+    private func setAuthors(_ sentIds: [String], oldVersionsAuthorId: String, on db: any Database) async throws {
+        let ids = try await Self.validAuthorIds(from: sentIds, on: db)
         authorId = ids[0]
         authorIds = ids.count > 1 ? ids : nil
+
+        if ids.count > 1, !oldVersionsAuthorId.isEmpty, !ids.contains(oldVersionsAuthorId.uppercased()) {
+            authorId = try await Self.validAuthorIds(from: [oldVersionsAuthorId], on: db)[0]
+        }
     }
 
     /// The ids in the order sent, without repeats and in the uppercase form authors are served
